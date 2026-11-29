@@ -1735,7 +1735,7 @@ const _showSecOrigPerm = typeof showSec !== 'undefined' ? showSec : null;
 // (จะ override หลัง showSec ถูก define แล้ว — ดูด้านล่าง)
 function adminLogout(){
   ADMIN=null;
-  try{sessionStorage.removeItem('tcc_admin');}catch(e){}
+  try{sessionStorage.removeItem('tcc_admin'); sessionStorage.removeItem('tcc_admin_sec');}catch(e){}
   adminInvalidate();
   showAdminLogin();
 }
@@ -1835,6 +1835,7 @@ async function doAdminLogin(){
       return;
     }
     saveAdminSession(res);
+    try { sessionStorage.removeItem('tcc_admin_sec'); } catch (e) {}   // [ROUTE] ล็อกอินใหม่ → เริ่มที่ Dashboard
     hideAdminLogin();
     initOverview();
     showToast('✅ เข้าสู่ระบบ Admin สำเร็จ!');
@@ -4586,6 +4587,7 @@ showSec = function(id, el) {
     return;
   }
   _origShowSec(id, el);
+  try { sessionStorage.setItem('tcc_admin_sec', id); } catch (e) {}   // [ROUTE] จำเมนูที่เปิดอยู่ → รีเฟรชแล้วกลับเมนูเดิม
   if (window.innerWidth <= 768) closeSidebar();
   setTimeout(updateMobNavDots, 200);
 };
@@ -4631,6 +4633,19 @@ hideAdminLogin = function() { _origHide(); hideAdminLoginMob(); };
 // ─── INIT ───
 loadAdminSession();
 if (ADMIN) initOverview();
+// [ROUTE] รีเฟรชหน้าแล้วกลับเมนูเดิม (เช็กสิทธิ์เมนูตาม level ก่อน — ไม่มีสิทธิ์/ไม่มีเมนูนั้น → อยู่ Dashboard)
+function restoreAdminSec() {
+  try {
+    const id = sessionStorage.getItem('tcc_admin_sec');
+    if (!id || id === 'overview' || !document.getElementById('sec-' + id)) return;
+    if (window._permAllowed && !window._permAllowed.has(id)) return;
+    if (window.innerWidth <= 768 && typeof mobNavGo === 'function') { mobNavGo(id, null); return; }
+    let el = null;
+    document.querySelectorAll('.sb-item[onclick]').forEach(x => { const m = x.getAttribute('onclick').match(/showSec\('([^']+)'/); if (m && m[1] === id) el = x; });
+    showSec(id, el);
+  } catch (e) {}
+}
+if (ADMIN) restoreAdminSec();
 _adjustToastPosition();
 if (ADMIN) setTimeout(updateMobNavDots, 800);
 
