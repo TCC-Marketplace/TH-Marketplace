@@ -5603,6 +5603,7 @@ function go(pg){
       updNav();
       dTab(targetTab);  // [v23 FIX] dTab() เรียก tabInit แล้ว — ไม่ต้องเรียกซ้ำด้านล่าง
       if(typeof bnSetActive==='function') bnSetActive(targetTab==='profile'?'profile':'dashboard');
+      mpRouteSync();   // [ROUTE]
     } else {
       // [v23 FIX] sameTab → เรียก tabInit เองเฉพาะกรณีนี้ (apiCached TTL guard ป้องกัน fetch ซ้ำ)
       const tabInit={
@@ -5637,6 +5638,7 @@ function go(pg){
     else if(pg==='shop-chat') bnSetActive('dashboard');  // [vChat] แชทร้านค้า = ไม่ไฮไลต์แท็บแชท
   }
   initPg(pg);
+  mpRouteSync();   // [ROUTE]
 }
 
 // ─── Dashboard Tab Switcher ───
@@ -5662,7 +5664,80 @@ function dTab(tab){
     'address':()=>{ if(typeof initAddressBook==='function') initAddressBook(); }, // [v_addr]
   };
   if(tabInit[tab]) tabInit[tab]();
+  mpRouteSync();   // [ROUTE]
 }
+
+// ═══ [ROUTE] จำหน้าที่เปิดอยู่ — รีเฟรชแล้วกลับมาหน้าเดิม + ปุ่ม Back/Forward ของเบราว์เซอร์ใช้นำทางในแอปได้ ═══
+// รูปแบบ URL: #/p/<หน้า> (เช่น #/p/marketplace) · #/d/<แท็บ Dashboard> (เช่น #/d/orders) · ข้อมูลเสริมเก็บใน history.state {mp,pg,dt}
+// ฟื้นกลับเฉพาะหน้าที่ไม่ต้องมีข้อมูลค้าง · หน้า login/แชทร้านค้า/KYC wizard/trade เปิดใหม่ไม่ได้ → รีเฟรชแล้วกลับหน้าก่อนหน้า (hash คงของหน้าก่อน)
+// หน้าต้องล็อกอิน/Seller เช็ก SESSION ก่อน ไม่ผ่าน → หน้าแรก · hash อื่น (เช่น #register) ไม่แตะ
+const MPR = { ready:false, busy:false };
+const MPR_PUBLIC = ['home','marketplace'];
+const MPR_AUTH   = ['seller-apply'];
+const MPR_SELLER = ['seller-dashboard','seller-shop','seller-products','seller-orders','seller-wallet','seller-analytics'];
+const MPR_TABS   = ['wallet','orders','funding','referrals','notifications','profile','btcfund','address'];
+const MPR_DASHGO = ['wallet','orders','funding','referrals','notifications','profile','btcfund'];   // เปิดผ่าน go(<แท็บ>) ได้ตรง ๆ
+const MPR_RE = /^#\/(p|d)\/([a-z0-9\-]+)$/;
+function mpRouteOf(){
+  if(curPage==='dashboard') return (curDTab && MPR_TABS.includes(curDTab)) ? '#/d/'+curDTab : null;
+  return (MPR_PUBLIC.includes(curPage)||MPR_AUTH.includes(curPage)||MPR_SELLER.includes(curPage)) ? '#/p/'+curPage : null;
+}
+function mpRouteState(){ return { mp:1, pg:curPage, dt:(curPage==='dashboard'?curDTab:'') }; }
+function mpRouteSync(){
+  if(!MPR.ready || MPR.busy) return;
+  try{
+    const st = mpRouteState(), cur = history.state;
+    if(cur && cur.mp && cur.pg===st.pg && cur.dt===st.dt) return;
+    const r = mpRouteOf();
+    history.pushState(st, '', location.pathname + location.search + (r || location.hash));
+  }catch(e){}
+}
+function mpRouteAllowed(t){
+  const logged = (typeof SESSION!=='undefined') && !!SESSION;
+  if(t.dt) return MPR_TABS.includes(t.dt) && logged;
+  if(MPR_PUBLIC.includes(t.pg)) return true;
+  if(MPR_AUTH.includes(t.pg)) return logged;
+  if(MPR_SELLER.includes(t.pg)) return logged && (SESSION.role==='seller'||SESSION.role==='admin');
+  return false;
+}
+function mpGoRoute(t){
+  MPR.busy = true;
+  try{
+    if(t.dt){ if(MPR_DASHGO.includes(t.dt)) go(t.dt); else { go('profile'); dTab(t.dt); } }
+    else go(t.pg);
+  }catch(e){ console.warn('[route]', e && e.message); }
+  finally{ MPR.busy = false; }
+}
+function mpRouteRestore(){   // เรียกครั้งเดียวตอนเปิดแอป หลัง loadSession() เสร็จ
+  try{
+    const m = MPR_RE.exec(location.hash || '');
+    const t = m ? (m[1]==='d' ? {dt:m[2]} : {pg:m[2]}) : null;
+    if(t && curPage==='home' && !curDTab && mpRouteAllowed(t)) mpGoRoute(t);   // ผู้ใช้ยังไม่ได้กดไปหน้าอื่นเอง
+  }catch(e){}
+  MPR.ready = true;
+  try{
+    const keep = location.hash && !MPR_RE.test(location.hash);   // #register ฯลฯ คงไว้
+    history.replaceState(mpRouteState(), '', location.pathname + location.search + (keep ? location.hash : (mpRouteOf() || '')));
+  }catch(e){}
+}
+window.addEventListener('popstate', function(e){
+  if(!MPR.ready) return;
+  try{
+    const st = e.state;
+    let t = null;
+    if(st && st.mp) t = st.dt ? {dt:st.dt} : {pg:st.pg};
+    else if(st && st.sch) return;   // entry ของแชท — ให้ตัวจัดการแชทดูแล
+    else { const m = MPR_RE.exec(location.hash || ''); if(m) t = m[1]==='d' ? {dt:m[2]} : {pg:m[2]}; }
+    if(!t) return;
+    if(t.dt ? (curPage==='dashboard' && curDTab===t.dt) : curPage===t.pg) return;   // อยู่หน้านั้นอยู่แล้ว (เช่น Back ปิดแชท)
+    if(!mpRouteAllowed(t)){
+      const logged = (typeof SESSION!=='undefined') && !!SESSION;
+      if(!logged && (t.dt || MPR_AUTH.includes(t.pg) || MPR_SELLER.includes(t.pg))) mpGoRoute({pg:'home'});
+      return;
+    }
+    mpGoRoute(t);
+  }catch(err){}
+});
 
 function initPg(p){
   const m={
@@ -12346,6 +12421,7 @@ async function createDepWallet(net){
   initHome();
   try{ await _sessP; }catch(e){ console.warn('[initApp] loadSession:', e && e.message); }
   initHome();
+  mpRouteRestore();   // [ROUTE] กลับหน้าเดิมที่เปิดค้างไว้ก่อนรีเฟรช
 })();
 // ถ้าไม่มี session และ URL มี ?ref= → ไปหน้า login อัตโนมัติเพื่อ register
 (function(){
