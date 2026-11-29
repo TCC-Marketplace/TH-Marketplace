@@ -2265,6 +2265,35 @@ function filterKYC() {
     </div>`).join('') || '<div class="empty"><div class="empty-ico">🪪</div>ไม่พบข้อมูล</div>';
   document.getElementById('sb-kyc-cnt').textContent = DA.kyc.filter(k => k.status==='pending').length;
 }
+// [MP-MEDIA] เอกสาร KYC ที่เก็บแบบ private (Cloudinary authenticated) — ขอลิงก์ชั่วคราวจาก GAS (adminKycDocUrl · ใช้ admin_token เดิม) ก่อนแสดง/เปิดดู
+const _kycSigned = {};
+async function kycSignedUrl(u){
+  if(!/\/authenticated\//.test(u||'')) return u;
+  const c = _kycSigned[u];
+  if(c && c.exp > Date.now()) return c.url;
+  const res = await apiPost(Object.assign({action:'adminKycDocUrl', url:u}, _mpcAuth()));
+  if(!res || !res.success || !res.url) throw new Error((res && res.error) || 'ขอลิงก์เอกสารไม่สำเร็จ');
+  _kycSigned[u] = { url: res.url, exp: Date.now() + 50*60*1000 };
+  return res.url;
+}
+function kycLoadPrivateThumbs(){
+  document.querySelectorAll('#kyc-docs img[data-kyc]').forEach(function(im){
+    kycSignedUrl(im.getAttribute('data-kyc')).then(function(u){ im.src = u; }).catch(function(e){ im.outerHTML = '<div class="doc-ico" title="'+String(e.message||'').replace(/"/g,'')+'">❌</div>'; });
+  });
+}
+async function viewKycDoc(u){
+  const isPdf = /\.pdf($|\?)/i.test(u);
+  const w = isPdf ? window.open('', '_blank') : null;   // เปิดแท็บก่อน (กัน popup blocker) แล้วค่อยใส่ลิงก์
+  try{
+    const su = await kycSignedUrl(u);
+    if(isPdf){ if(w) w.location.href = su; else window.open(su,'_blank'); return; }
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out;';
+    ov.onclick = function(){ ov.remove(); };
+    const im = document.createElement('img'); im.src = su; im.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;';
+    ov.appendChild(im); document.body.appendChild(ov);
+  }catch(e){ if(w) w.close(); showToast('❌ '+(e.message||'เปิดเอกสารไม่สำเร็จ'),'err'); }
+}
 // ✅ [FIXED] openKYCModal — แสดงรูปเอกสารจริงจาก KYC_Documents sheet
 function openKYCModal(kid) {
   const _kid = String(kid).trim(); // [v27 FIX] normalize type — GAS อาจส่ง Number
@@ -2291,24 +2320,30 @@ function openKYCModal(kid) {
   ];
   document.getElementById('kyc-docs').innerHTML = docItems.map(d => {
     const hasDoc = d.url && d.url.startsWith('http');
+    const priv = hasDoc && /\/authenticated\//.test(d.url);   // [MP-MEDIA] KYC แบบ private → ต้องขอลิงก์ชั่วคราวจาก GAS ก่อนดู
+    const isPdf = hasDoc && /\.pdf($|\?)/i.test(d.url);
+    const eu = hasDoc ? d.url.replace(/'/g, '%27') : '';
     return `<div class="doc-preview">
       <div class="doc-badge-overlay">
         <span class="bdg ${hasDoc?'bdg-ok':'bdg-warn'}">${hasDoc?'✓ มีไฟล์':'⚠ ไม่มี'}</span>
       </div>
       ${hasDoc
-        ? `<a href="${d.url}" target="_blank" title="คลิกดูขนาดเต็ม">
-             <img src="${d.url}" alt="${d.lbl}"
+        ? (isPdf
+            ? `<a href="#" onclick="viewKycDoc('${eu}');return false;" title="เปิดไฟล์ PDF"><div class="doc-ico">📄</div></a>`
+            : `<a href="${priv?'#':d.url}" ${priv?`onclick="viewKycDoc('${eu}');return false;"`:'target="_blank"'} title="คลิกดูขนาดเต็ม">
+             <img ${priv?`data-kyc="${eu}" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="`:`src="${d.url}"`} alt="${d.lbl}"
                style="width:100%;height:90px;object-fit:cover;border-radius:6px;cursor:zoom-in;"
-               onerror="this.outerHTML='<div class=\'doc-ico\'>❌</div>'">
-           </a>`
+               onerror="this.outerHTML='<div class=\\'doc-ico\\'>❌</div>'">
+           </a>`)
         : `<div class="doc-ico">📂</div>`
       }
       <div class="doc-lbl" style="font-size:11px;margin-top:4px;">${d.lbl}</div>
-      ${hasDoc?`<button class="btn btn-ghost btn-sm mt1" onclick="window.open('${d.url}','_blank')">🔍 ดูขนาดเต็ม</button>`:''}
+      ${hasDoc?`<button class="btn btn-ghost btn-sm mt1" onclick="${priv||isPdf?`viewKycDoc('${eu}')`:`window.open('${eu}','_blank')`}">🔍 ดูขนาดเต็ม</button>`:''}
     </div>`;
   }).join('') + (docItems.every(d=>!d.url||!d.url.startsWith('http'))
     ? `<div class="alrt alrt-w tsm" style="grid-column:1/-1;">⚠️ สมาชิกยังไม่ได้ส่งเอกสาร KYC ผ่านระบบ</div>`
     : '');
+  kycLoadPrivateThumbs();
 
   const rf = document.getElementById('kyc-reject-form');
   if(rf) rf.style.display = 'none';
