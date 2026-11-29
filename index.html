@@ -3904,6 +3904,7 @@ tr:hover td{background:rgba(243,186,47,0.02);}
     </div>
     <div class="fg"><label class="fl" data-i18n-html="mp_ui_0235">🎬 วิดีโอสินค้า <span class="tm tsm">(ไม่บังคับ)</span></label>
       <input class="fi" id="prod-video-url" placeholder="วางลิงก์ YouTube หรือ URL ไฟล์วิดีโอ (.mp4)" oninput="updateVideoPreview()" data-i18n-placeholder="mp_ui_0236">
+      <div style="margin-top:8px;"><input type="file" id="prod-video-file" accept="video/mp4,video/webm,video/quicktime" style="display:none" onchange="uploadProdVideo(this)"><button type="button" class="btn btn-ghost btn-sm" id="prod-video-btn" onclick="document.getElementById('prod-video-file').click()" data-i18n="mp_ui_vidup">⬆️ อัปโหลดวิดีโอ (mp4/webm/mov ไม่เกิน 25MB)</button></div>
       <div id="prod-video-preview" style="display:none;margin-top:8px;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9;background:#000;position:relative;">
         <iframe id="prod-video-iframe" style="position:absolute;inset:0;width:100%;height:100%;border:none;" allowfullscreen></iframe>
       </div>
@@ -4950,6 +4951,12 @@ const TCC_I18N = {
   'mp_js_0390':["🛒 เพิ่มตะกร้าแล้ว — {p1}","🛒 Added to cart — {p1}","🛒 Đã thêm vào giỏ — {p1}","🛒 បានបន្ថែមទៅកន្ត្រក — {p1}","🛒 ခြင်းတောင်းထဲထည့်ပြီး — {p1}","🛒 ເພີ່ມໃສ່ກະຕ່າແລ້ວ — {p1}","🛒 Ditambah ke troli — {p1}","🛒 Ditambahkan ke keranjang — {p1}","🛒 已加入购物车——{p1}"],
   'mp_js_0391':["✅ ยืนยันสั่งซื้อ — Plan {p1}","✅ Confirm order — Plan {p1}","✅ Xác nhận đặt hàng — Plan {p1}","✅ បញ្ជាក់ការបញ្ជាទិញ — Plan {p1}","✅ အော်ဒါအတည်ပြုရန် — Plan {p1}","✅ ຢືນຢັນການສັ່ງຊື້ — Plan {p1}","✅ Sahkan pesanan — Plan {p1}","✅ Konfirmasi pesanan — Plan {p1}","✅ 确认下单——Plan {p1}"],
   'mp_js_0392':["จัดส่งสินค้า{p1}{p2}","Product shipped{p1}{p2}","Đã giao hàng{p1}{p2}","បានដឹកជញ្ជូនទំនិញ{p1}{p2}","ကုန်ပစ္စည်းပို့ဆောင်ပြီး{p1}{p2}","ຈັດສົ່ງສິນຄ້າ{p1}{p2}","Produk dihantar{p1}{p2}","Produk dikirim{p1}{p2}","商品已发货{p1}{p2}"],
+  'mp_js_up_big':["ไฟล์ใหญ่เกิน 15MB: {p1}","File larger than 15MB: {p1}","Tệp lớn hơn 15MB: {p1}","ឯកសារធំជាង 15MB៖ {p1}","ဖိုင်အရွယ်အစား 15MB ထက်ကြီးသည် - {p1}","ໄຟລ໌ໃຫຍ່ເກີນ 15MB: {p1}","Fail melebihi 15MB: {p1}","File lebih dari 15MB: {p1}","文件超过 15MB：{p1}"],
+  'mp_ui_vidup':["⬆️ อัปโหลดวิดีโอ (mp4/webm/mov ไม่เกิน 25MB)","⬆️ Upload video (mp4/webm/mov, max 25MB)","⬆️ Tải video lên (mp4/webm/mov, tối đa 25MB)","⬆️ ផ្ទុកឡើងវីដេអូ (mp4/webm/mov អតិបរមា 25MB)","⬆️ ဗီဒီယိုတင်ရန် (mp4/webm/mov၊ အများဆုံး 25MB)","⬆️ ອັບໂຫຼດວິດີໂອ (mp4/webm/mov ສູງສຸດ 25MB)","⬆️ Muat naik video (mp4/webm/mov, maks 25MB)","⬆️ Unggah video (mp4/webm/mov, maks 25MB)","⬆️ 上传视频（mp4/webm/mov，最大 25MB）"],
+  'mp_js_vidbig':["วิดีโอใหญ่เกิน 25MB","Video larger than 25MB","Video lớn hơn 25MB","វីដេអូធំជាង 25MB","ဗီဒီယိုအရွယ်အစား 25MB ထက်ကြီးသည်","ວິດີໂອໃຫຍ່ເກີນ 25MB","Video melebihi 25MB","Video lebih dari 25MB","视频超过 25MB"],
+  'mp_js_vidtype':["รองรับเฉพาะวิดีโอ mp4 / webm / mov","Only mp4 / webm / mov videos are supported","Chỉ hỗ trợ video mp4 / webm / mov","គាំទ្រតែវីដេអូ mp4 / webm / mov","mp4 / webm / mov ဗီဒီယိုများကိုသာ ပံ့ပိုးသည်","ຮອງຮັບສະເພາະວິດີໂອ mp4 / webm / mov","Hanya video mp4 / webm / mov disokong","Hanya video mp4 / webm / mov yang didukung","仅支持 mp4 / webm / mov 视频"],
+  'mp_js_vidprog':["กำลังอัปโหลดวิดีโอ… {p1}%","Uploading video… {p1}%","Đang tải video lên… {p1}%","កំពុងផ្ទុកឡើងវីដេអូ… {p1}%","ဗီဒီယိုတင်နေသည်… {p1}%","ກຳລັງອັບໂຫຼດວິດີໂອ… {p1}%","Memuat naik video… {p1}%","Mengunggah video… {p1}%","正在上传视频… {p1}%"],
+  'mp_js_vidok':["อัปโหลดวิดีโอแล้ว","Video uploaded","Đã tải video lên","បានផ្ទុកឡើងវីដេអូ","ဗီဒီယိုတင်ပြီးပါပြီ","ອັບໂຫຼດວິດີໂອແລ້ວ","Video dimuat naik","Video diunggah","视频已上传"],
   'mp_js_0393':["ไฟล์ใหญ่เกิน 5MB: {p1}","File larger than 5MB: {p1}","Tệp lớn hơn 5MB: {p1}","ឯកសារធំជាង 5MB៖ {p1}","ဖိုင်အရွယ်အစား 5MB ထက်ကြီးသည် - {p1}","ໄຟລ໌ໃຫຍ່ເກີນ 5MB: {p1}","Fail melebihi 5MB: {p1}","File melebihi 5MB: {p1}","文件超过 5MB：{p1}"],
   'mp_js_0394':["เดือนนี้ +{p1}","This month +{p1}","Tháng này +{p1}","ខែនេះ +{p1}","ယခုလ +{p1}","ເດືອນນີ້ +{p1}","Bulan ini +{p1}","Bulan ini +{p1}","本月 +{p1}"],
   'mp_js_0395':["📦 {p1} ยอดขาย","📦 {p1} sales","📦 {p1} doanh số","📦 លក់បាន {p1}","📦 ရောင်းချမှု {p1}","📦 {p1} ຍອດຂາຍ","📦 {p1} jualan","📦 {p1} penjualan","📦 {p1} 笔销量"],
@@ -5075,8 +5082,8 @@ const TCC_I18N = {
   'mp_js_0515':["⚠️ รองรับเฉพาะรูปภาพ","⚠️ Images only","⚠️ Chỉ hỗ trợ hình ảnh","⚠️ គាំទ្រតែរូបភាពប៉ុណ្ណោះ","⚠️ ဓာတ်ပုံများကိုသာ ပံ့ပိုးသည်","⚠️ ຮອງຮັບສະເພາະຮູບພາບ","⚠️ Gambar sahaja disokong","⚠️ Hanya mendukung gambar","⚠️ 仅支持图片"],
   'mp_js_0516':["⚠️ ไฟล์ใหญ่เกิน 10MB","⚠️ File larger than 10MB","⚠️ Tệp lớn hơn 10MB","⚠️ ឯកសារធំជាង 10MB","⚠️ ဖိုင်အရွယ်အစား 10MB ထက်ကြီးသည်","⚠️ ໄຟລ໌ໃຫຍ່ເກີນ 10MB","⚠️ Fail melebihi 10MB","⚠️ File melebihi 10MB","⚠️ 文件超过 10MB"],
   'mp_js_0517':["⏳ กำลังอัปโหลดรูป...","⏳ Uploading photo...","⏳ Đang tải ảnh lên...","⏳ កំពុងផ្ទុកឡើងរូបភាព...","⏳ ဓာတ်ပုံတင်နေသည်...","⏳ ກຳລັງອັບໂຫຼດຮູບ...","⏳ Memuat naik gambar...","⏳ Mengunggah foto...","⏳ 正在上传图片..."],
-  'mp_js_0518':["⚠️ ImgBB ไม่พร้อม — ลองบีบอัดรูป...","⚠️ ImgBB is not ready — trying to compress the photo...","⚠️ ImgBB chưa sẵn sàng — đang thử nén ảnh...","⚠️ ImgBB មិនទាន់រួចរាល់ — កំពុងសាកល្បងបង្រួមរូបភាព...","⚠️ ImgBB အဆင်သင့်မဖြစ်သေးပါ — ဓာတ်ပုံကိုချုံ့ကြည့်နေသည်...","⚠️ ImgBB ບໍ່ພ້ອມ — ລອງບີບອັດຮູບ...","⚠️ ImgBB belum sedia — mencuba memampatkan gambar...","⚠️ ImgBB belum siap — mencoba mengompres foto...","⚠️ ImgBB 未就绪——正在尝试压缩图片..."],
-  'mp_js_0519':["รูปใหญ่เกิน — กรุณาตั้งค่า ImgBB key","The photo is too large — please set up an ImgBB key","Ảnh quá lớn — vui lòng cài đặt ImgBB key","រូបភាពធំពេក — សូមកំណត់ ImgBB key","ဓာတ်ပုံအရွယ်အစားကြီးလွန်းသည် — ImgBB key သတ်မှတ်ပါ","ຮູບໃຫຍ່ເກີນ — ກະລຸນາຕັ້ງຄ່າ ImgBB key","Gambar terlalu besar — sila tetapkan ImgBB key","Foto terlalu besar — mohon atur ImgBB key","图片过大——请设置 ImgBB key"],
+  'mp_js_0518':["⚠️ Cloudinary ไม่พร้อม — ลองบีบอัดรูป...","⚠️ Cloudinary is not ready — trying to compress the photo...","⚠️ Cloudinary chưa sẵn sàng — đang thử nén ảnh...","⚠️ Cloudinary មិនទាន់រួចរាល់ — កំពុងសាកល្បងបង្រួមរូបភាព...","⚠️ Cloudinary အဆင်သင့်မဖြစ်သေးပါ — ဓာတ်ပုံကိုချုံ့ကြည့်နေသည်...","⚠️ Cloudinary ບໍ່ພ້ອມ — ລອງບີບອັດຮູບ...","⚠️ Cloudinary belum sedia — mencuba memampatkan gambar...","⚠️ Cloudinary belum siap — mencoba mengompres foto...","⚠️ Cloudinary 未就绪——正在尝试压缩图片..."],
+  'mp_js_0519':["รูปใหญ่เกิน — กรุณาตั้งค่า Cloudinary key","The photo is too large — please set up an Cloudinary key","Ảnh quá lớn — vui lòng cài đặt Cloudinary key","រូបភាពធំពេក — សូមកំណត់ Cloudinary key","ဓာတ်ပုံအရွယ်အစားကြီးလွန်းသည် — Cloudinary key သတ်မှတ်ပါ","ຮູບໃຫຍ່ເກີນ — ກະລຸນາຕັ້ງຄ່າ Cloudinary key","Gambar terlalu besar — sila tetapkan Cloudinary key","Foto terlalu besar — mohon atur Cloudinary key","图片过大——请设置 Cloudinary key"],
   'mp_js_0520':["ส่งรูป","Send photo","Gửi ảnh","ផ្ញើរូបភាព","ဓာတ်ပုံပို့ရန်","ສົ່ງຮູບ","Hantar gambar","Kirim foto","发送图片"],
   'mp_js_0521':["⚠️ ไม่พบข้อมูลผู้ใช้","⚠️ User data not found","⚠️ Không tìm thấy dữ liệu người dùng","⚠️ រកមិនឃើញទិន្នន័យអ្នកប្រើប្រាស់","⚠️ အသုံးပြုသူဒေတာမတွေ့ပါ","⚠️ ບໍ່ພົບຂໍ້ມູນຜູ້ໃຊ້","⚠️ Data pengguna tidak ditemui","⚠️ Data pengguna tidak ditemukan","⚠️ 未找到用户数据"],
   'mp_js_0522':["⏳ กำลังส่งรูป...","⏳ Sending photo...","⏳ Đang gửi ảnh...","⏳ កំពុងផ្ញើរូបភាព...","⏳ ဓာတ်ပုံပို့နေသည်...","⏳ ກຳລັງສົ່ງຮູບ...","⏳ Menghantar gambar...","⏳ Mengirim foto...","⏳ 正在发送图片..."],
@@ -5838,7 +5845,7 @@ function _parseExchangeImages(raw) {
 function pcImgHtml(p){
   // ลำดับความสำคัญ: img (จาก images_json[0]) > ico ถ้าเป็น URL > emoji
   const src = p.img || (isImgUrl(p.ico)?p.ico:null);
-  if(src) return `<img src="${src}" alt="${p.name}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display=''"><span class="pc-img-err" style="display:none;">${p.ico&&!isImgUrl(p.ico)?p.ico:'📦'}</span>`;
+  if(src) return `<img src="${mpCld(src,480)}" alt="${p.name}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display=''"><span class="pc-img-err" style="display:none;">${p.ico&&!isImgUrl(p.ico)?p.ico:'📦'}</span>`;
   return p.ico||'📦';
 }
 function starHtml(r,cls='pc-star'){
@@ -6037,7 +6044,7 @@ function renderPD(){
     ? `<div class="pd-video-wrap${isTikTok?' pd-video-tiktok':''}">${videoEmbed}</div>`
     : `<div class="pd-main-img" onclick="openImgZoom('${mainSrc||''}')">
         ${mainSrc
-          ? `<img src="${mainSrc}" alt="${p.name}" id="pd-main-img">`
+          ? `<img src="${mpCld(mainSrc,1000)}" alt="${p.name}" id="pd-main-img">`
           : `<div class="pc-img-ico">${p.ico||'📦'}</div>`}
        </div>`;
 
@@ -7746,18 +7753,83 @@ async function submitKYC(){
 // SELLER DASHBOARD
 // ═══════════════════════════════════════
 // ═══════════════════════════════════════
-// imgbb UPLOAD
+// [MP-MEDIA] UPLOAD → Cloudinary (แทน Cloudinary)
+// Worker แชทหลักออกลายเซ็น (POST /api/mp-media/sign) → เบราว์เซอร์อัปโหลดตรงไป Cloudinary → Worker ตรวจไฟล์จริง (POST /api/mp-media/done) แล้วคืน URL
+// ไม่มี API key ในหน้าเว็บอีกต่อไป · รูปถูกย่อ/บีบก่อนอัปโหลด · รองรับวิดีโอ (mp4/webm/mov ≤25MB)
 // ═══════════════════════════════════════
-const IMGBB_KEY = 'f74565560b0f790132a1c67833ffc21a';
 const _imgStore = {}; // key=previewId → array of {file, url}
+const MP_MEDIA_PURPOSE = {'prod-img-preview':'product','shop-logo-preview':'shop','sa-logo-preview':'shop','wr-img-preview':'review','ex-img-preview':'exchange','kyc-front-prev':'kyc','kyc-back-prev':'kyc','kyc-selfie-prev':'kyc','kyc-addr-prev':'kyc'};
 
-async function uploadToImgbb(file) {
-  const fd = new FormData();
-  fd.append('image', file);
-  const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, {method:'POST', body:fd});
-  const data = await res.json();
-  if (data.success) return data.data.url;
-  throw new Error(tccT('mp_js_0166'));
+async function _mpMediaApi(path, body, retried) {
+  const c = (typeof window.tccChatToken === 'function') ? await window.tccChatToken(!!retried) : null;
+  if (!c || !c.token) throw new Error('no-session');
+  const r = await fetch(c.api + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.token }, body: JSON.stringify(body || {}) });
+  if (r.status === 401 && !retried) return _mpMediaApi(path, body, true);   // chat token หมดอายุ → ขอใหม่แล้วลองอีกครั้ง
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) { const e = new Error(d.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return d;
+}
+
+// ย่อ/บีบรูปก่อนอัปโหลด (ขอบยาวสุด 2000px · KYC 2400px · เป้า ≤1.5MB / KYC ≤2.5MB) · PNG/JPG/WebP ที่เล็กอยู่แล้วส่งตามเดิม · PDF ส่งตามเดิม
+async function _mpPrepareImage(file, purpose) {
+  if (file.type === 'application/pdf') return file;
+  const maxPx = purpose === 'kyc' ? 2400 : 2000, target = purpose === 'kyc' ? 2500000 : 1500000;
+  if (file.size <= 1200000 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) {
+    bmp = await new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')); }; im.src = u; });
+  }
+  let w = bmp.width, h = bmp.height;
+  if (w > maxPx || h > maxPx) { const r = Math.min(maxPx / w, maxPx / h); w = Math.round(w * r); h = Math.round(h * r); }
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(bmp, 0, 0, w, h);
+  let q = 0.88, blob = null;
+  for (let i = 0; i < 5; i++) {
+    blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+    if (!blob || blob.size <= target) break;
+    q -= 0.12;
+  }
+  if (!blob) throw new Error('compress');
+  return new File([blob], (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+}
+
+function _mpXhrUpload(url, fd, onProg) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', url);
+    x.upload.onprogress = e => { if (onProg && e.lengthComputable) onProg(Math.round(e.loaded / e.total * 100)); };
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} if (x.status >= 200 && x.status < 300 && j.version) resolve(j); else { const er = new Error((j.error && j.error.message) || ('HTTP ' + x.status)); er.status = x.status; reject(er); } };
+    x.onerror = () => { const er = new Error('network'); er.status = 0; reject(er); };
+    x.ontimeout = () => { const er = new Error('timeout'); er.status = 0; reject(er); };
+    x.timeout = 180000;
+    x.send(fd);
+  });
+}
+
+// อัปโหลดไฟล์ขึ้น Cloudinary → คืน URL ที่ Worker ตรวจแล้ว · purpose: product|shop|review|exchange|kyc|chat · kind: image|video
+async function uploadMedia(file, purpose, kind, onProg) {
+  kind = kind || 'image';
+  const f = kind === 'image' ? await _mpPrepareImage(file, purpose) : file;
+  const sign = await _mpMediaApi('/api/mp-media/sign?kind=' + kind + '&purpose=' + purpose);
+  if (f.size > (sign.max_bytes || 3000000) && f.type !== 'application/pdf') throw new Error(tccT(kind === 'video' ? 'mp_js_vidbig' : 'mp_js_0166'));
+  let up = null, lastErr = null;
+  for (let n = 0; n < 2 && !up; n++) {   // เครือข่ายหลุด/5xx → ลองอีกครั้งด้วยลายเซ็นเดิม
+    const fd = new FormData();
+    Object.keys(sign.fields).forEach(k => fd.append(k, sign.fields[k]));
+    fd.append('file', f);
+    try { up = await _mpXhrUpload(sign.upload_url, fd, onProg); }
+    catch (e) { lastErr = e; if (e.status && e.status < 500) break; }
+  }
+  if (!up) throw lastErr || new Error(tccT('mp_js_0166'));
+  const done = await _mpMediaApi('/api/mp-media/done', { file_id: sign.file_id, version: up.version, format: up.format });
+  return done.url;
+}
+
+// ย่อ/แปลงรูปตอนแสดงผล (Cloudinary เท่านั้น: webp/avif อัตโนมัติ + จำกัดความกว้าง) · URL อื่น (Cloudinary เก่า ฯลฯ) ส่งคืนตามเดิม
+function mpCld(u, w) {
+  try { if (typeof u === 'string' && /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/v\d+\//.test(u)) return u.replace('/image/upload/', '/image/upload/f_auto,q_auto,c_limit,w_' + (w || 800) + '/'); } catch (e) {}
+  return u;
 }
 
 function handleImgFiles(files, previewId, maxCount) {
@@ -7769,11 +7841,11 @@ function handleImgFiles(files, previewId, maxCount) {
   if (toProcess <= 0) { showToast(`${tccTF('mp_js_0167',{p1:maxCount})}`, 'warn'); return; }
   for (let i = 0; i < toProcess; i++) {
     const file = files[i];
-    if (file.size > 5 * 1024 * 1024) { showToast(tccTF('mp_js_0393',{p1:file.name}), 'warn'); continue; }
+    if (file.size > 15 * 1024 * 1024) { showToast(tccTF('mp_js_up_big',{p1:file.name}), 'warn'); continue; }
     const idx = _imgStore[previewId].length;
     _imgStore[previewId].push({ file, url: null, uploading: true });
     renderImgPreview(previewId);
-    uploadToImgbb(file).then(url => {
+    uploadMedia(file, MP_MEDIA_PURPOSE[previewId] || 'product', 'image').then(url => {
       _imgStore[previewId][idx].url = url;
       _imgStore[previewId][idx].uploading = false;
       renderImgPreview(previewId);
@@ -7800,9 +7872,12 @@ function renderImgPreview(previewId) {
       return `<div class="img-preview-item" style="display:flex;align-items:center;justify-content:center;">
         <span class="upload-spinner"></span></div>`;
     }
-    const objUrl = item.url || URL.createObjectURL(item.file);
+    if (!item.obj && item.file) item.obj = URL.createObjectURL(item.file);
+    const objUrl = item.obj || item.url;
+    if (item.file && item.file.type === 'application/pdf') return `<div class="img-preview-item" style="display:flex;align-items:center;justify-content:center;font-size:34px;">📄<button class="del-img" onclick="removeImg('${previewId}',${i})">✕</button></div>`;
+    const showSrc = /\/authenticated\//.test(item.url || '') ? objUrl : (item.url || objUrl);   // KYC แบบ private เปิดลิงก์ตรงไม่ได้ → ใช้ภาพในเครื่องแสดงตัวอย่าง
     return `<div class="img-preview-item">
-      <img src="${item.url||objUrl}" alt="">
+      <img src="${mpCld(showSrc,300)}" alt="">
       <button class="del-img" onclick="removeImg('${previewId}',${i})">✕</button>
     </div>`;
   }).join('');
@@ -8267,6 +8342,23 @@ function setEmoji(emoji) {
   if(prev) prev.textContent = emoji;
 }
 
+// [MP-MEDIA] อัปโหลดวิดีโอสินค้าขึ้น Cloudinary → ใส่ URL ลงช่องวิดีโอ (ช่องเดิมยังวางลิงก์ YouTube/TikTok/.mp4 ได้ตามปกติ)
+async function uploadProdVideo(inp){
+  const file = inp.files && inp.files[0]; inp.value = '';
+  if(!file) return;
+  if(!/^video\/(mp4|webm|quicktime)$/.test(file.type)){ showToast(tccT('mp_js_vidtype'),'warn'); return; }
+  if(file.size > 25*1024*1024){ showToast(tccT('mp_js_vidbig'),'warn'); return; }
+  const btn = document.getElementById('prod-video-btn');
+  const label = btn ? btn.textContent : '';
+  if(btn) btn.disabled = true;
+  try{
+    const url = await uploadMedia(file, 'product', 'video', pct=>{ if(btn) btn.textContent = tccTF('mp_js_vidprog',{p1:pct}); });
+    const inpUrl = document.getElementById('prod-video-url');
+    if(inpUrl){ inpUrl.value = url; updateVideoPreview(); }
+    showToast(tccT('mp_js_vidok'),'ok');
+  }catch(e){ showToast(tccT('mp_js_0166'),'err'); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = label; } }
+}
 function updateVideoPreview(){
   const url = (document.getElementById('prod-video-url')?.value||'').trim();
   const wrap = document.getElementById('prod-video-preview');
@@ -14712,7 +14804,7 @@ async function chatSendMsg() {
   }
 }
 
-// ─── ส่งรูปภาพ (ImgBB → URL, fallback compress) ──────────────────────
+// ─── ส่งรูปภาพ (Cloudinary → URL, fallback compress) ──────────────────────
 // [v5-CHAT] ขั้นตอน: เลือกไฟล์ → อัปโหลด → showChatConfirm พร้อม thumbnail → ยืนยัน → ส่ง GAS + retry
 async function chatSendImage(event) {
   if (!_chatActiveRoomId || !SESSION) return;
@@ -14729,11 +14821,11 @@ async function chatSendImage(event) {
   let imgUrl = '';
   try {
     try {
-      imgUrl = await uploadToImgbb(file);
+      imgUrl = await uploadMedia(file, 'chat', 'image');
     } catch(uploadErr) {
       showToast(tccT('mp_js_0518'), 'warn');
       imgUrl = await _chatCompressImg(file, 480, 0.55);
-      if (imgUrl.length > 180000) throw new Error(tccT('mp_js_0519'));
+      if (imgUrl.length > 180000) throw new Error(tccT('mp_js_0166'));
     }
   } catch(e) {
     showToast(tccTF('mp_js_0534',{p1:e.message}), 'warn');
@@ -15091,6 +15183,13 @@ function chatRefreshOrderBadges() {
       } catch (e) { return ordSum; } finally { ordSumP = null; }
     })();
     return ordSumP;
+  };
+  // [MP-MEDIA] ให้โค้ดอัปโหลดรูป/วิดีโอของแอปขอ chat token ของ Worker (force = ทิ้งแคชแล้วแลกใหม่ เช่นเมื่อได้ 401)
+  window.tccChatToken = async function (force) {
+    if (!hasSession()) throw new Error('no-session');
+    if (force) { chat = null; chatUid = ''; try { chatCacheWrite(null); } catch (e) {} }
+    var c = await ensureChat(true);
+    return { token: c.token, api: SCH_API_URL };
   };
   function startPoll() { if (timer) return; pollBadge(); timer = setInterval(pollBadge, SCH_POLL_MS); }
   function stopPoll() { if (timer) { clearInterval(timer); timer = null; } }
