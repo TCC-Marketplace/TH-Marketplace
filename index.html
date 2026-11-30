@@ -27,6 +27,23 @@
 <meta name="twitter:description" content="ซื้อขายสินค้าด้วย USDT รับ Funding Free ทุกการสั่งซื้อ พร้อมระบบ Referral Commission อัตโนมัติ">
 <meta name="twitter:image" content="https://i.ibb.co/7Ny5bGnQ/Share-Card.png">
 
+<!-- [BOOT] อ่าน hash ก่อน first paint: marketplace แสดงทันที · หน้าที่ต้องล็อกอินซ่อนหน้าแรกไว้ (ถ้ามี session ในเครื่อง) — mpRouteRestore() จะถอด attribute นี้ออกเอง -->
+<style>
+html[data-bootpg="marketplace"] #p-home{display:none}
+html[data-bootpg="marketplace"] #p-marketplace{display:block}
+html[data-bootpg="hold"] #p-home{display:none}
+</style>
+<script>
+(function(){try{
+  var m=/^#\/(p|d)\/([a-z0-9\-]+)/.exec(location.hash||''); if(!m) return;
+  var v='';
+  if(m[1]==='p' && m[2]==='marketplace') v='marketplace';
+  else if(!(m[1]==='p' && m[2]==='home') && localStorage.getItem('tcc_login_session')) v='hold';
+  if(!v) return;
+  document.documentElement.setAttribute('data-bootpg',v);
+  setTimeout(function(){document.documentElement.removeAttribute('data-bootpg');},8000);   // กันค้างกรณีผิดพลาด
+}catch(e){}})();
+</script>
 <!-- [IMG] เปิดการเชื่อมต่อรูปล่วงหน้า -->
 <link rel="preconnect" href="https://wsrv.nl" crossorigin>
 <link rel="preconnect" href="https://i.ibb.co" crossorigin>
@@ -5674,7 +5691,7 @@ function dTab(tab){
 // รูปแบบ URL: #/p/<หน้า> (เช่น #/p/marketplace) · #/d/<แท็บ Dashboard> (เช่น #/d/orders) · ข้อมูลเสริมเก็บใน history.state {mp,pg,dt}
 // ฟื้นกลับเฉพาะหน้าที่ไม่ต้องมีข้อมูลค้าง · หน้า login/แชทร้านค้า/KYC wizard/trade เปิดใหม่ไม่ได้ → รีเฟรชแล้วกลับหน้าก่อนหน้า (hash คงของหน้าก่อน)
 // หน้าต้องล็อกอิน/Seller เช็ก SESSION ก่อน ไม่ผ่าน → หน้าแรก · hash อื่น (เช่น #register) ไม่แตะ
-const MPR = { ready:false, busy:false, pid:'', pdPushed:false, fromPop:false };
+const MPR = { ready:false, busy:false, pid:'', pdPushed:false, fromPop:false, restored:false, pdLoading:false };
 const MPR_PUBLIC = ['home','marketplace'];
 const MPR_AUTH   = ['seller-apply'];
 const MPR_SELLER = ['seller-dashboard','seller-shop','seller-products','seller-orders','seller-wallet','seller-analytics'];
@@ -5734,30 +5751,54 @@ function mpPdClosed(){
     else history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || ''));   // restore มา/ไม่มี entry ให้ถอย → แค่ล้าง pid ออกจาก URL
   }catch(e){}
 }
-function mpOpenPid(pid, n){   // รอรายการสินค้าพร้อมแล้วค่อยเปิด (สูงสุด ~10 วิ)
+function mpPdSkeleton(pid){   // ยังไม่มีสินค้าใน cache → เปิด modal แบบ skeleton ก่อน แล้วค่อยเติมข้อมูลเมื่อมาถึง
+  const g=document.getElementById('pd-gallery'), i=document.getElementById('pd-info'), r=document.getElementById('pd-reviews');
+  if(g) g.innerHTML='<div class="pc-skeleton" style="height:280px"></div>';
+  if(i) i.innerHTML='<div class="pc-skeleton" style="height:120px;margin-top:12px"></div>';
+  if(r) r.innerHTML='';
+  MPR.pdLoading = true;
+  MPR.busy = true;
+  try{ openM('m-pd'); mpPdOpened(pid); } finally{ MPR.busy = false; }
+}
+function mpOpenPid(pid, n){   // เปิดสินค้าทันทีถ้ามีข้อมูล · ไม่มี → skeleton แล้วรอสูงสุด ~10 วิ
   n = n || 0;
+  let isOpen = false;
   try{
     const pdEl = document.getElementById('m-pd');
-    if(MPR.pid===pid && pdEl && pdEl.classList.contains('open')) return;
+    isOpen = !!(pdEl && pdEl.classList.contains('open'));
+    if(n>0 && MPR.pdLoading && !isOpen){ MPR.pdLoading = false; return; }   // ผู้ใช้ปิด skeleton เองแล้ว
+    if(isOpen && MPR.pid===pid && !MPR.pdLoading) return;
     if(D && Array.isArray(D.products) && D.products.some(p=>p.id===pid)){
+      MPR.pdLoading = false;
       MPR.busy = true;
       try{ openPD(pid); } finally{ MPR.busy = false; }
       return;
     }
+    if(!isOpen) mpPdSkeleton(pid);
   }catch(e){ MPR.busy = false; }
   if(n < 40) setTimeout(function(){ mpOpenPid(pid, n+1); }, 250);
-  else if(!MPR.pid){ try{ history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || '')); }catch(e){} }   // ไม่พบสินค้านี้ → เหลือแค่หน้ารายการ
+  else if(MPR.pdLoading && MPR.pid===pid){ MPR.pdLoading = false; try{ closeM('m-pd'); }catch(e){} }   // ไม่พบสินค้านี้ → ปิด เหลือหน้ารายการ
+  else if(!MPR.pid){ try{ history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || '')); }catch(e){} }
 }
-function mpRouteRestore(){   // เรียกครั้งเดียวตอนเปิดแอป หลัง loadSession() เสร็จ และหลัง DOMContentLoaded
+function mpRouteRunWhenDom(fn){   // รอ DOMContentLoaded เพราะ bnSetActive/โมดูลอื่นอยู่ใน <script> บล็อกถัดไป
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', fn, {once:true}); else fn();
+}
+// เรียกครั้งแรกทันทีที่ SESSION อ่านจาก localStorage ได้ (final=false) · ถ้าหน้าต้องรอยืนยัน role ค่อยลองใหม่หลัง loadSession (final=true)
+function mpRouteRestore(final){
+  if(MPR.restored) return;
   let pend = '';
   try{
     const m = MPR_RE.exec(location.hash || '');
     const t = m ? (m[1]==='d' ? {dt:m[2]} : {pg:m[2], pid:m[3]||''}) : null;
-    if(t && curPage==='home' && !curDTab && mpRouteAllowed(t)){   // ผู้ใช้ยังไม่ได้กดไปหน้าอื่นเอง
-      mpGoRoute({dt:t.dt, pg:t.pg});
-      if(t.pid) pend = t.pid;
+    if(t && curPage==='home' && !curDTab){   // ผู้ใช้ยังไม่ได้กดไปหน้าอื่นเอง
+      if(mpRouteAllowed(t)){
+        mpGoRoute({dt:t.dt, pg:t.pg});
+        if(t.pid) pend = t.pid;
+      } else if(!final && SESSION && (t.dt || !MPR_PUBLIC.includes(t.pg))) return;   // มี session แต่ role ยังไม่ชัด → รอ loadSession
     }
   }catch(e){}
+  MPR.restored = true;
+  document.documentElement.removeAttribute('data-bootpg');   // หน้าปลายทางพร้อมแล้ว → เลิกซ่อนหน้าแรก (go() สลับ .active ให้แล้ว)
   MPR.ready = true;
   try{
     if(pend) history.replaceState({ mp:1, pg:curPage, dt:'', pd:pend }, '', location.href);   // คง pid ใน URL ไว้ก่อน จนกว่าจะเปิดสินค้าได้
@@ -5767,6 +5808,17 @@ function mpRouteRestore(){   // เรียกครั้งเดียวต
     }
   }catch(e){}
   if(pend) mpOpenPid(pend);
+}
+// หลัง loadSession เสร็จ: ถ้าหน้าที่ restore ไว้ต้องล็อกอิน/seller แต่ session จริงไม่ผ่าน → กลับหน้าแรก
+function mpRouteRecheck(){
+  try{
+    if(!MPR.restored) return;
+    if(!(curPage==='dashboard' || MPR_AUTH.includes(curPage) || MPR_SELLER.includes(curPage))) return;
+    const ok = curPage==='dashboard' ? !!SESSION : mpRouteAllowed({pg:curPage});
+    if(ok) return;
+    mpGoRoute({pg:'home'});
+    history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || ''));
+  }catch(e){}
 }
 window.addEventListener('popstate', function(e){
   if(!MPR.ready) return;
@@ -12488,10 +12540,11 @@ async function createDepWallet(net){
   window._sessionReady = _sessP;
   if(SESSION && typeof schRefresh==='function') schRefresh();   // [PERF] เตรียม token/แชทซัพพอร์ตตั้งแต่ต้น
   initHome();
+  // [BOOT] SESSION อ่านจาก localStorage เสร็จแล้ว (ส่วน sync ของ loadSession) → กลับหน้าเดิมทันที ไม่รอเครือข่าย (กันหน้าแรกกะพริบ)
+  mpRouteRunWhenDom(function(){ mpRouteRestore(false); });
   try{ await _sessP; }catch(e){ console.warn('[initApp] loadSession:', e && e.message); }
-  initHome();
-  // [ROUTE] กลับหน้าเดิมที่เปิดค้างไว้ก่อนรีเฟรช — รอ DOMContentLoaded เพราะ bnSetActive/โมดูลอื่นอยู่ใน <script> บล็อกถัดไป (ถ้าเรียกเร็วเมนูล่างจะไม่ไฮไลต์)
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', mpRouteRestore, {once:true}); else mpRouteRestore();
+  if(curPage==='home') initHome();   // วาดยอดจริงซ้ำเฉพาะเมื่อยังอยู่หน้าแรก
+  mpRouteRunWhenDom(function(){ mpRouteRestore(true); mpRouteRecheck(); });
 })();
 // ถ้าไม่มี session และ URL มี ?ref= → ไปหน้า login อัตโนมัติเพื่อ register
 (function(){
