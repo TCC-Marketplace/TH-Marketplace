@@ -27,6 +27,9 @@
 <meta name="twitter:description" content="ซื้อขายสินค้าด้วย USDT รับ Funding Free ทุกการสั่งซื้อ พร้อมระบบ Referral Commission อัตโนมัติ">
 <meta name="twitter:image" content="https://i.ibb.co/7Ny5bGnQ/Share-Card.png">
 
+<!-- [IMG] เปิดการเชื่อมต่อรูปล่วงหน้า -->
+<link rel="preconnect" href="https://wsrv.nl" crossorigin>
+<link rel="preconnect" href="https://i.ibb.co" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -5671,29 +5674,31 @@ function dTab(tab){
 // รูปแบบ URL: #/p/<หน้า> (เช่น #/p/marketplace) · #/d/<แท็บ Dashboard> (เช่น #/d/orders) · ข้อมูลเสริมเก็บใน history.state {mp,pg,dt}
 // ฟื้นกลับเฉพาะหน้าที่ไม่ต้องมีข้อมูลค้าง · หน้า login/แชทร้านค้า/KYC wizard/trade เปิดใหม่ไม่ได้ → รีเฟรชแล้วกลับหน้าก่อนหน้า (hash คงของหน้าก่อน)
 // หน้าต้องล็อกอิน/Seller เช็ก SESSION ก่อน ไม่ผ่าน → หน้าแรก · hash อื่น (เช่น #register) ไม่แตะ
-const MPR = { ready:false, busy:false };
+const MPR = { ready:false, busy:false, pid:'', pdPushed:false, fromPop:false };
 const MPR_PUBLIC = ['home','marketplace'];
 const MPR_AUTH   = ['seller-apply'];
 const MPR_SELLER = ['seller-dashboard','seller-shop','seller-products','seller-orders','seller-wallet','seller-analytics'];
 const MPR_TABS   = ['wallet','orders','funding','referrals','notifications','profile','btcfund','address'];
 const MPR_DASHGO = ['wallet','orders','funding','referrals','notifications','profile','btcfund'];   // เปิดผ่าน go(<แท็บ>) ได้ตรง ๆ
-const MPR_RE = /^#\/(p|d)\/([a-z0-9\-]+)$/;
+const MPR_RE = /^#\/(p|d)\/([a-z0-9\-]+)(?:\/([A-Za-z0-9_.\-]+))?$/;   // #/p/<หน้า>/<product_id> = เปิดรายละเอียดสินค้าค้างไว้
 function mpRouteOf(){
   if(curPage==='dashboard') return (curDTab && MPR_TABS.includes(curDTab)) ? '#/d/'+curDTab : null;
+  if(MPR_PUBLIC.includes(curPage) && MPR.pid) return '#/p/'+curPage+'/'+encodeURIComponent(MPR.pid);   // [ROUTE-PD]
   return (MPR_PUBLIC.includes(curPage)||MPR_AUTH.includes(curPage)||MPR_SELLER.includes(curPage)) ? '#/p/'+curPage : null;
 }
-function mpRouteState(){ return { mp:1, pg:curPage, dt:(curPage==='dashboard'?curDTab:'') }; }
+function mpRouteState(){ return { mp:1, pg:curPage, dt:(curPage==='dashboard'?curDTab:''), pd:(MPR.pid||'') }; }
 function mpRouteSync(){
   if(!MPR.ready || MPR.busy) return;
   try{
     const st = mpRouteState(), cur = history.state;
-    if(cur && cur.mp && cur.pg===st.pg && cur.dt===st.dt) return;
+    if(cur && cur.mp && cur.pg===st.pg && cur.dt===st.dt && (cur.pd||'')===st.pd) return;
     const r = mpRouteOf();
     history.pushState(st, '', location.pathname + location.search + (r || location.hash));
   }catch(e){}
 }
 function mpRouteAllowed(t){
   const logged = (typeof SESSION!=='undefined') && !!SESSION;
+  if(t.pid && !MPR_PUBLIC.includes(t.pg)) return false;
   if(t.dt) return MPR_TABS.includes(t.dt) && logged;
   if(MPR_PUBLIC.includes(t.pg)) return true;
   if(MPR_AUTH.includes(t.pg)) return logged;
@@ -5708,34 +5713,85 @@ function mpGoRoute(t){
   }catch(e){ console.warn('[route]', e && e.message); }
   finally{ MPR.busy = false; }
 }
-function mpRouteRestore(){   // เรียกครั้งเดียวตอนเปิดแอป หลัง loadSession() เสร็จ
+// [ROUTE-PD] modal รายละเอียดสินค้า (m-pd) ↔ URL #/p/<หน้า>/<product_id>
+function mpPdOpened(pid){
+  MPR.pid = pid;
+  if(!MPR.ready) return;
+  try{
+    if(MPR.busy){   // เปิดจากการ restore/forward → ไม่เพิ่ม history entry ใหม่ แค่ให้ URL/state ตรงกัน
+      MPR.pdPushed = false;
+      history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || location.hash));
+    } else { mpRouteSync(); MPR.pdPushed = true; }
+  }catch(e){}
+}
+function mpPdClosed(){
+  if(!MPR.pid) return;
+  MPR.pid = '';
+  if(!MPR.ready) return;
+  if(MPR.fromPop){ MPR.pdPushed = false; return; }   // ปิดเพราะกด Back อยู่แล้ว
+  try{
+    if(MPR.pdPushed && history.state && history.state.pd){ MPR.pdPushed = false; history.back(); }   // ปิดด้วย ✕ → ถอย entry ที่เราเพิ่มไว้
+    else history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || ''));   // restore มา/ไม่มี entry ให้ถอย → แค่ล้าง pid ออกจาก URL
+  }catch(e){}
+}
+function mpOpenPid(pid, n){   // รอรายการสินค้าพร้อมแล้วค่อยเปิด (สูงสุด ~10 วิ)
+  n = n || 0;
+  try{
+    const pdEl = document.getElementById('m-pd');
+    if(MPR.pid===pid && pdEl && pdEl.classList.contains('open')) return;
+    if(D && Array.isArray(D.products) && D.products.some(p=>p.id===pid)){
+      MPR.busy = true;
+      try{ openPD(pid); } finally{ MPR.busy = false; }
+      return;
+    }
+  }catch(e){ MPR.busy = false; }
+  if(n < 40) setTimeout(function(){ mpOpenPid(pid, n+1); }, 250);
+  else if(!MPR.pid){ try{ history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || '')); }catch(e){} }   // ไม่พบสินค้านี้ → เหลือแค่หน้ารายการ
+}
+function mpRouteRestore(){   // เรียกครั้งเดียวตอนเปิดแอป หลัง loadSession() เสร็จ และหลัง DOMContentLoaded
+  let pend = '';
   try{
     const m = MPR_RE.exec(location.hash || '');
-    const t = m ? (m[1]==='d' ? {dt:m[2]} : {pg:m[2]}) : null;
-    if(t && curPage==='home' && !curDTab && mpRouteAllowed(t)) mpGoRoute(t);   // ผู้ใช้ยังไม่ได้กดไปหน้าอื่นเอง
+    const t = m ? (m[1]==='d' ? {dt:m[2]} : {pg:m[2], pid:m[3]||''}) : null;
+    if(t && curPage==='home' && !curDTab && mpRouteAllowed(t)){   // ผู้ใช้ยังไม่ได้กดไปหน้าอื่นเอง
+      mpGoRoute({dt:t.dt, pg:t.pg});
+      if(t.pid) pend = t.pid;
+    }
   }catch(e){}
   MPR.ready = true;
   try{
-    const keep = location.hash && !MPR_RE.test(location.hash);   // #register ฯลฯ คงไว้
-    history.replaceState(mpRouteState(), '', location.pathname + location.search + (keep ? location.hash : (mpRouteOf() || '')));
+    if(pend) history.replaceState({ mp:1, pg:curPage, dt:'', pd:pend }, '', location.href);   // คง pid ใน URL ไว้ก่อน จนกว่าจะเปิดสินค้าได้
+    else {
+      const keep = location.hash && !MPR_RE.test(location.hash);   // #register ฯลฯ คงไว้
+      history.replaceState(mpRouteState(), '', location.pathname + location.search + (keep ? location.hash : (mpRouteOf() || '')));
+    }
   }catch(e){}
+  if(pend) mpOpenPid(pend);
 }
 window.addEventListener('popstate', function(e){
   if(!MPR.ready) return;
   try{
     const st = e.state;
     let t = null;
-    if(st && st.mp) t = st.dt ? {dt:st.dt} : {pg:st.pg};
+    if(st && st.mp) t = st.dt ? {dt:st.dt} : {pg:st.pg, pid:st.pd||''};
     else if(st && st.sch) return;   // entry ของแชท — ให้ตัวจัดการแชทดูแล
-    else { const m = MPR_RE.exec(location.hash || ''); if(m) t = m[1]==='d' ? {dt:m[2]} : {pg:m[2]}; }
+    else { const m = MPR_RE.exec(location.hash || ''); if(m) t = m[1]==='d' ? {dt:m[2]} : {pg:m[2], pid:m[3]||''}; }
     if(!t) return;
-    if(t.dt ? (curPage==='dashboard' && curDTab===t.dt) : curPage===t.pg) return;   // อยู่หน้านั้นอยู่แล้ว (เช่น Back ปิดแชท)
-    if(!mpRouteAllowed(t)){
-      const logged = (typeof SESSION!=='undefined') && !!SESSION;
-      if(!logged && (t.dt || MPR_AUTH.includes(t.pg) || MPR_SELLER.includes(t.pg))) mpGoRoute({pg:'home'});
-      return;
+    const pdEl = document.getElementById('m-pd');
+    if(pdEl && pdEl.classList.contains('open') && (!t.pid || t.pid!==MPR.pid)){   // Back ปิด modal สินค้า
+      MPR.fromPop = true; try{ closeM('m-pd'); }catch(_){} MPR.fromPop = false;
     }
-    mpGoRoute(t);
+    const same = t.dt ? (curPage==='dashboard' && curDTab===t.dt) : curPage===t.pg;   // อยู่หน้านั้นอยู่แล้ว (เช่น Back ปิดแชท/สินค้า)
+    if(!same){
+      const nav = {dt:t.dt, pg:t.pg};
+      if(!mpRouteAllowed(nav)){
+        const logged = (typeof SESSION!=='undefined') && !!SESSION;
+        if(!logged && (nav.dt || MPR_AUTH.includes(nav.pg) || MPR_SELLER.includes(nav.pg))) mpGoRoute({pg:'home'});
+        return;
+      }
+      mpGoRoute(nav);
+    }
+    if(t.pid && mpRouteAllowed(t)) mpOpenPid(t.pid);   // Forward กลับไปหน้าสินค้า
   }catch(err){}
 });
 
@@ -5904,7 +5960,7 @@ function filterP(){
   if(vm==='grid'){
     document.getElementById('pgrid').style.display='';
     document.getElementById('plist').style.display='none';
-    document.getElementById('pgrid').innerHTML=ps.map(pcard).join('')||('<div class="empty" style="grid-column:1/-1"><div class="empty-ico">🔍</div><p>'+tccT('mp_js_0004')+'</p></div>');
+    document.getElementById('pgrid').innerHTML=ps.map(pcard).join('')||((!D.products.length && !window._mpProdLoaded) ? '<div class="pc-skeleton"></div><div class="pc-skeleton"></div><div class="pc-skeleton"></div><div class="pc-skeleton"></div>' : ('<div class="empty" style="grid-column:1/-1"><div class="empty-ico">🔍</div><p>'+tccT('mp_js_0004')+'</p></div>'));
   }else{
     document.getElementById('pgrid').style.display='none';
     document.getElementById('plist').style.display='';
@@ -5925,7 +5981,7 @@ function _parseExchangeImages(raw) {
 function pcImgHtml(p){
   // ลำดับความสำคัญ: img (จาก images_json[0]) > ico ถ้าเป็น URL > emoji
   const src = p.img || (isImgUrl(p.ico)?p.ico:null);
-  if(src) return `<img src="${mpCld(src,480)}" alt="${p.name}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display=''"><span class="pc-img-err" style="display:none;">${p.ico&&!isImgUrl(p.ico)?p.ico:'📦'}</span>`;
+  if(src) return `<img src="${mpCld(src,480)}" data-o="${src}" alt="${p.name}" loading="lazy" decoding="async" onerror="if(mpImgFb(this))return;this.style.display='none';this.nextElementSibling.style.display=''"><span class="pc-img-err" style="display:none;">${p.ico&&!isImgUrl(p.ico)?p.ico:'📦'}</span>`;
   return p.ico||'📦';
 }
 function starHtml(r,cls='pc-star'){
@@ -6056,6 +6112,7 @@ async function openPD(pid){
   if(!_reviews[pid]) _reviews[pid]=[];
   renderPD();
   openM('m-pd');
+  try{ mpPdOpened(pid); }catch(e){}   // [ROUTE-PD]
   // ─── โหลดรีวิวจริง: ข้ามถ้า cache ยังสด (5 นาที) ───
   const rvAge = Date.now() - (_reviewsTs[pid] || 0);
   if (rvAge < 300000) return;
@@ -6124,14 +6181,14 @@ function renderPD(){
     ? `<div class="pd-video-wrap${isTikTok?' pd-video-tiktok':''}">${videoEmbed}</div>`
     : `<div class="pd-main-img" onclick="openImgZoom('${mainSrc||''}')">
         ${mainSrc
-          ? `<img src="${mpCld(mainSrc,1000)}" alt="${p.name}" id="pd-main-img">`
+          ? `<img src="${mpCld(mainSrc,1000)}" data-o="${mainSrc}" alt="${p.name}" id="pd-main-img" decoding="async" onerror="mpImgFb(this)">`
           : `<div class="pc-img-ico">${p.ico||'📦'}</div>`}
        </div>`;
 
   // Thumbnail strip
   const imgThumbsHtml = imgs.map((src,i)=>`
     <div class="pd-thumb ${!_pdShowVideo&&i===_curGalleryIdx?'active':''}" onclick="switchImg(${i})">
-      <img src="${src}" alt="">
+      <img src="${mpCld(src,160)}" data-o="${src}" alt="" loading="lazy" decoding="async" onerror="mpImgFb(this)">
     </div>`).join('');
   const emptyThumbHtml = imgs.length===0&&p.ico&&!videoUrl
     ? `<div class="pd-thumb active" style="font-size:1.5rem;">${p.ico}</div>` : '';
@@ -7935,8 +7992,18 @@ async function uploadMedia(file, purpose, kind, onProg) {
 
 // ย่อ/แปลงรูปตอนแสดงผล (Cloudinary เท่านั้น: webp/avif อัตโนมัติ + จำกัดความกว้าง) · URL อื่น (Cloudinary เก่า ฯลฯ) ส่งคืนตามเดิม
 function mpCld(u, w) {
-  try { if (typeof u === 'string' && /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/v\d+\//.test(u)) return u.replace('/image/upload/', '/image/upload/f_auto,q_auto,c_limit,w_' + (w || 800) + '/'); } catch (e) {}
+  try {
+    if (typeof u !== 'string') return u;
+    if (/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/v\d+\//.test(u)) return u.replace('/image/upload/', '/image/upload/f_auto,q_auto,c_limit,w_' + (w || 800) + '/');
+    // [IMG] รูปต้นฉบับบน ibb/imgur เป็นไฟล์ใหญ่และโฮสต์ช้า/ล่มบ่อย → ย่อ+แปลง webp ผ่าน wsrv.nl (CDN แคชนาน) · ถ้าโหลดไม่ได้ mpImgFb() จะถอยกลับไปใช้ URL เดิม
+    if (/^https:\/\/(i\.ibb\.co|i\.imgur\.com)\//i.test(u) && !/\.(gif|svg)(\?|$)/i.test(u)) return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + (w || 800) + '&output=webp&q=75&we';
+  } catch (e) {}
   return u;
+}
+// [IMG] รูปที่ผ่าน proxy โหลดไม่ขึ้น → ลองใหม่ด้วย URL เดิม 1 ครั้ง (คืน true = กำลังลองใหม่)
+function mpImgFb(el) {
+  try { const o = el.getAttribute('data-o'); if (o && !el.dataset.fb && el.src !== o) { el.dataset.fb = '1'; el.src = o; return true; } } catch (e) {}
+  return false;
 }
 
 function handleImgFiles(files, previewId, maxCount) {
@@ -11786,7 +11853,7 @@ async function submitRefresh(){
 const _SWR_NS = 'mp_swr1:';
 const _SWR_MAX_AGE = 24*3600*1000;      // ข้อมูลเก่าเกิน 24 ชม. ไม่ใช้
 const _SWR_MAX_BYTES = 1500000;         // ก้อนใหญ่เกินนี้ไม่เก็บ
-const _SWR_KEYS = /^(products$|cats$|config_pub$|notifs_|orders_|walletb_|ff_|refsb_|sd_)/;
+const _SWR_KEYS = /^(products(_|$)|cats$|config_pub$|notifs_|orders_|walletb_|ff_|refsb_|sd_)/;
 function _swrRead(key){
   if(!_SWR_KEYS.test(key)) return null;
   try{
@@ -11913,6 +11980,8 @@ async function initHomeProducts(){
       if(hp2) hp2.innerHTML=approved.length ? approved.slice(0,4).map(pcard).join('') : ('<div class="empty" style="grid-column:1/-1"><div class="empty-ico">🔍</div><p>'+tccT('mp_js_0004')+'</p></div>');
     }
   }catch(e){}
+  window._mpProdLoaded=true;   // [IMG] รู้ว่าโหลดสินค้าเสร็จแล้ว (หรือ fail) → filterP แสดง "ไม่พบสินค้า" ได้
+  try{ if(curPage==='marketplace') filterP(); }catch(e){}
 }
 
 async function initHome(){
@@ -12211,7 +12280,7 @@ function renderPag(id,total,cur,cb){
 function cp(t){ navigator.clipboard.writeText(t).catch(()=>{}); showToast(tccT('mp_js_0388')); }
 function openM(id){document.getElementById(id).classList.add('open');document.body.style.overflow='hidden';if(id==='m-addprod'){try{refreshPayoutAvailability();}catch(e){}}
   if(id==='m-dep'||id==='m-wd'||id==='m-swd'){try{mpLoadSettings();}catch(e){}}}
-function closeM(id){document.getElementById(id).classList.remove('open');if(!document.querySelector('.mover.open'))document.body.style.overflow='';}
+function closeM(id){document.getElementById(id).classList.remove('open');if(id==='m-pd'){try{mpPdClosed();}catch(e){}}if(!document.querySelector('.mover.open'))document.body.style.overflow='';}
 document.querySelectorAll('.mover').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');}));
 
 // ═══════════════════════════════════════
@@ -12421,7 +12490,8 @@ async function createDepWallet(net){
   initHome();
   try{ await _sessP; }catch(e){ console.warn('[initApp] loadSession:', e && e.message); }
   initHome();
-  mpRouteRestore();   // [ROUTE] กลับหน้าเดิมที่เปิดค้างไว้ก่อนรีเฟรช
+  // [ROUTE] กลับหน้าเดิมที่เปิดค้างไว้ก่อนรีเฟรช — รอ DOMContentLoaded เพราะ bnSetActive/โมดูลอื่นอยู่ใน <script> บล็อกถัดไป (ถ้าเรียกเร็วเมนูล่างจะไม่ไฮไลต์)
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', mpRouteRestore, {once:true}); else mpRouteRestore();
 })();
 // ถ้าไม่มี session และ URL มี ?ref= → ไปหน้า login อัตโนมัติเพื่อ register
 (function(){
@@ -13508,7 +13578,7 @@ function shopRenderGrid(){
     const _ffAmtFmt= _ffAmt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
     const _poClass = (p.po||45)<=15?'bdg-inf':(p.po||45)<=30?'bdg-orange':(p.po||45)<=45?'bdg-warn':'bdg-ok';
     const imgHtml  = p.img
-      ? `<img src="${p.img}" alt="${p.name}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display=''"><span style="display:none;font-size:3rem;">${p.ico}</span>`
+      ? `<img src="${mpCld(p.img,480)}" data-o="${p.img}" alt="${p.name}" loading="lazy" decoding="async" onerror="if(mpImgFb(this))return;this.style.display='none';this.nextElementSibling.style.display=''"><span style="display:none;font-size:3rem;">${p.ico}</span>`
       : `<span style="font-size:3rem;">${p.ico}</span>`;
     return `<div class="pc" onclick="shopOpenPD('${p.id}')">
       <div class="pc-img">
