@@ -607,6 +607,29 @@ window.addEventListener("message", ev => {
   if (IS_ADMIN || VISITOR || !d || d.type !== "sc-open-order" || ev.source !== window.parent) return;
   openOrderRoom(String(d.order_id || "").trim());
 });
+// ---- [RESTORE] แอปรีเฟรชหน้า → ขอกลับแท็บ/ห้องเดิม (sc-restore {state:{tab,room,order,support}}) · หน้ายังเริ่มไม่เสร็จ → เก็บไว้ทำตอนพร้อม ----
+let pendingRestore = null;
+async function applyRestore(r) {
+  if (!r || typeof r !== "object" || IS_ADMIN || VISITOR) return;
+  if (!MEMBER_LIST) { pendingRestore = r; return; }
+  try {
+    const order = String(r.order || "").trim();
+    if (order) { openOrderRoom(order); return; }            // ห้องออเดอร์: ใช้ทางเดิม (สลับแท็บออเดอร์ให้เอง)
+    if (r.tab === "orders") setMemTab("orders");
+    if (r.support) { openChat({ id: SUPPORT_ID, name: T("support"), color: "#d9a400", avatar: supAv }); return; }
+    const rid = String(r.room || "").trim();
+    if (rid) {
+      for (let i = 0; i < 20 && !roomsCache.some(x => String(x.id) === rid); i++) await new Promise(res => setTimeout(res, 300));   // รอรายการห้องโหลด (สูงสุด ~6 วิ)
+      const rm = roomsCache.find(x => String(x.id) === rid);
+      if (rm && !peer) openRoom(rm);                         // ผู้ใช้ยังไม่ได้กดเข้าห้องอื่นเอง
+    }
+  } catch (_) { }
+}
+window.addEventListener("message", ev => {
+  const d = ev.data;
+  if (IS_ADMIN || VISITOR || !d || d.type !== "sc-restore" || ev.source !== window.parent) return;
+  applyRestore(d.state);
+});
 // ---- host สั่งหยุด/เดินต่อ (สมาชิก: overlay ปิด/เปิด · แอดมิน: สลับแผง) ----
 window.addEventListener("message", ev => {
   const d = ev.data;
@@ -767,10 +790,24 @@ function mkAvatar(el, name, color, id, url) {
 let AV_MAP = {};          // แอดมิน: {uid: url} ที่หน้าแอดมินส่งมา (จากข้อมูลสมาชิก) — ใช้เป็นแหล่งหลัก, ของ Worker เป็นสำรอง
 let supportAvatar = "";   // รูปทีมซัพพอร์ต (แอดมินเห็นในปุ่มโปรไฟล์)
 const avatarOf = u => (u && (AV_MAP[String(u.id)] || u.avatar)) || "";
+// [RESTORE] รายงานตำแหน่งปัจจุบัน (หน้าจอ · แท็บ · ห้อง) ให้แอปเก็บไว้ → รีเฟรชแล้วกลับมาที่เดิมได้ (แอปส่ง sc-restore กลับมา)
+function reportState() {
+  if (IS_ADMIN || VISITOR || !IN_FRAME) return;
+  try {
+    const on = document.querySelector(".screen.on");
+    const st = { screen: on ? on.id : "", tab: memTab === "orders" ? "orders" : "chat", room: "", order: "", support: false };
+    if (peer) {
+      if (peer.kind === "room") { if (peer.order) st.order = String(peer.orderId || ""); else st.room = String(peer.roomId || ""); }
+      else if (peer.id === SUPPORT_ID) st.support = true;
+    }
+    parent.postMessage({ type: "sc-state", state: st }, "*");
+  } catch (_) { }
+}
 function show(id) {
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("on"));
   $("#" + id).classList.add("on");
-  if (!IS_ADMIN && IN_FRAME) { try { parent.postMessage({ type: "sc-screen", id }, "*"); } catch (_) { } }   // [FIX-BACK] ให้แอปรู้ว่าอยู่หน้าไหน (back ของเครื่อง: ห้อง→รายการ→ปิดแชท)
+  if (!IS_ADMIN && IN_FRAME) { try { parent.postMessage({ type: "sc-screen", id }, "*"); } catch (_) { } }
+  reportState();   // [FIX-BACK] ให้แอปรู้ว่าอยู่หน้าไหน (back ของเครื่อง: ห้อง→รายการ→ปิดแชท)
 }
 function fatal(msg) {
   show("list");
@@ -1028,6 +1065,7 @@ function setMemTab(t) {
   memTab = t; $("#search").value = ""; clearTimeout(ordSearchT);
   paintMemTabs(); renderMemberList();
   if (t === "orders") loadOrders("reset");
+  reportState();   // [RESTORE]
 }
 $("#mtChat").onclick = () => setMemTab("chat");
 $("#mtOrders").onclick = () => setMemTab("orders");
@@ -1120,6 +1158,7 @@ function startMemberHome() {
   MEMBER_LIST = true; document.body.classList.add("member");
   enterMemberList(true);
   if (pendingOrder) { const o = pendingOrder; pendingOrder = ""; openOrderRoom(o); }   // [ORDER-CHAT] แอปสั่งเปิดห้องออเดอร์มาก่อนหน้าแชทพร้อม
+  else if (pendingRestore) { const r = pendingRestore; pendingRestore = null; applyRestore(r); }   // [RESTORE]
 }
 function enterMemberList(first) {
   if (VISITOR && peer && peer.id === SUPPORT_ID) vSaved = msgs;   // Visitor กลับมาหน้ารายการ → เก็บบทสนทนา FAQ ไว้ใช้ต่อ
