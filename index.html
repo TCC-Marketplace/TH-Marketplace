@@ -5715,6 +5715,7 @@ function mpRouteSync(){
 }
 function mpRouteAllowed(t){
   const logged = (typeof SESSION!=='undefined') && !!SESSION;
+  if(t.chat) return logged;   // [ROUTE-CHAT] #/p/chat
   if(t.pid && !MPR_PUBLIC.includes(t.pg)) return false;
   if(t.dt) return MPR_TABS.includes(t.dt) && logged;
   if(MPR_PUBLIC.includes(t.pg)) return true;
@@ -5786,14 +5787,22 @@ function mpRouteRunWhenDom(fn){   // รอ DOMContentLoaded เพราะ bnS
 // เรียกครั้งแรกทันทีที่ SESSION อ่านจาก localStorage ได้ (final=false) · ถ้าหน้าต้องรอยืนยัน role ค่อยลองใหม่หลัง loadSession (final=true)
 function mpRouteRestore(final){
   if(MPR.restored) return;
-  let pend = '';
+  let pend = '', chatRestore = null;
   try{
     const m = MPR_RE.exec(location.hash || '');
-    const t = m ? (m[1]==='d' ? {dt:m[2]} : {pg:m[2], pid:m[3]||''}) : null;
+    const t = m ? (m[1]==='d' ? {dt:m[2]} : (m[2]==='chat' && !m[3] ? {chat:true} : {pg:m[2], pid:m[3]||''})) : null;
     if(t && curPage==='home' && !curDTab){   // ผู้ใช้ยังไม่ได้กดไปหน้าอื่นเอง
       if(mpRouteAllowed(t)){
-        mpGoRoute({dt:t.dt, pg:t.pg});
-        if(t.pid) pend = t.pid;
+        if(t.chat){   // [ROUTE-CHAT] กลับหน้าเดิมที่อยู่ใต้แชทจาก history.state ก่อน แล้วเปิดแชทเป็นชั้นบน
+          const cst = history.state;
+          const mine = !!(cst && cst.ch);   // entry นี้เราสร้างเอง → มี entry ก่อนหน้าให้ถอยกลับได้
+          const base = (mine && cst.mp) ? (cst.dt ? {dt:cst.dt} : {pg:cst.pg}) : null;
+          if(base && (base.dt || base.pg!=='home') && mpRouteAllowed(base)) mpGoRoute(base);
+          chatRestore = { fresh: !mine, cs: mine ? (cst.cs || null) : null };
+        } else {
+          mpGoRoute({dt:t.dt, pg:t.pg});
+          if(t.pid) pend = t.pid;
+        }
       } else if(!final && SESSION && (t.dt || !MPR_PUBLIC.includes(t.pg))) return;   // มี session แต่ role ยังไม่ชัด → รอ loadSession
     }
   }catch(e){}
@@ -5801,18 +5810,24 @@ function mpRouteRestore(final){
   document.documentElement.removeAttribute('data-bootpg');   // หน้าปลายทางพร้อมแล้ว → เลิกซ่อนหน้าแรก (go() สลับ .active ให้แล้ว)
   MPR.ready = true;
   try{
-    if(pend) history.replaceState({ mp:1, pg:curPage, dt:'', pd:pend }, '', location.href);   // คง pid ใน URL ไว้ก่อน จนกว่าจะเปิดสินค้าได้
+    if(chatRestore){   // entry แชทเดิมมี state/URL ครบแล้ว → ไม่แตะ · ถ้าพิมพ์ URL มาเอง (ไม่มี state) ให้ตั้ง entry หน้าเดิมก่อนแล้วค่อย push แชท
+      if(chatRestore.fresh) history.replaceState(mpRouteState(), '', location.pathname + location.search + (mpRouteOf() || ''));
+    }
+    else if(pend) history.replaceState({ mp:1, pg:curPage, dt:'', pd:pend }, '', location.href);   // คง pid ใน URL ไว้ก่อน จนกว่าจะเปิดสินค้าได้
     else {
       const keep = location.hash && !MPR_RE.test(location.hash);   // #register ฯลฯ คงไว้
       history.replaceState(mpRouteState(), '', location.pathname + location.search + (keep ? location.hash : (mpRouteOf() || '')));
     }
   }catch(e){}
   if(pend) mpOpenPid(pend);
+  if(chatRestore && typeof window.schOpen==='function'){ try{ window.schOpen(!chatRestore.fresh, chatRestore.cs); }catch(e){} }   // [ROUTE-CHAT]
 }
 // หลัง loadSession เสร็จ: ถ้าหน้าที่ restore ไว้ต้องล็อกอิน/seller แต่ session จริงไม่ผ่าน → กลับหน้าแรก
 function mpRouteRecheck(){
   try{
     if(!MPR.restored) return;
+    const _ov = document.getElementById('sch-ov');
+    if(_ov && _ov.classList.contains('on') && !SESSION && typeof window.schClose==='function') window.schClose();   // [ROUTE-CHAT] session ไม่ผ่าน → ปิดแชท
     if(!(curPage==='dashboard' || MPR_AUTH.includes(curPage) || MPR_SELLER.includes(curPage))) return;
     const ok = curPage==='dashboard' ? !!SESSION : mpRouteAllowed({pg:curPage});
     if(ok) return;
@@ -5825,8 +5840,8 @@ window.addEventListener('popstate', function(e){
   try{
     const st = e.state;
     let t = null;
+    if(st && st.sch) return;   // entry ของแชท (มี mp ปนอยู่ด้วย) — ให้ตัวจัดการแชทดูแล ห้ามตีเป็น route หน้า
     if(st && st.mp) t = st.dt ? {dt:st.dt} : {pg:st.pg, pid:st.pd||''};
-    else if(st && st.sch) return;   // entry ของแชท — ให้ตัวจัดการแชทดูแล
     else { const m = MPR_RE.exec(location.hash || ''); if(m) t = m[1]==='d' ? {dt:m[2]} : {pg:m[2], pid:m[3]||''}; }
     if(!t) return;
     const pdEl = document.getElementById('m-pd');
@@ -15265,6 +15280,7 @@ function chatRefreshOrderBadges() {
 
   var chat = null, chatUid = '', chatP = null, blockUntil = 0, timer = null;
   var gasTok = null, gasP = null;
+  var schState = null, restoreToSend = null;   // [RESTORE] ตำแหน่งในแชทล่าสุดที่ iframe รายงาน / ที่รอส่งกลับหลังรีเฟรช
   var frameT0 = Date.now(), frameMode = '', schPushed = false, schScreen = '', frameReady = false, ldTimer = null, silentBack = false, preloaded = false, selfBlank = false, initServed = 0;
 
   function $id(i) { return document.getElementById(i); }
@@ -15465,8 +15481,9 @@ function chatRefreshOrderBadges() {
     if (!d || typeof d.type !== 'string') return;
     if (d.type === 'sc-need-init') sendInit();
     else if (d.type === 'sc-close') window.schClose();
-    else if (d.type === 'sc-ready') { frameReady = true; schLoading(false); console.log('[SCH] frame ready ' + (Date.now() - frameT0) + 'ms'); sendOpenOrder(); }
+    else if (d.type === 'sc-ready') { frameReady = true; schLoading(false); console.log('[SCH] frame ready ' + (Date.now() - frameT0) + 'ms'); sendOpenOrder(); sendRestore(); }
     else if (d.type === 'sc-screen') schScreen = String(d.id || '');
+    else if (d.type === 'sc-state') { schState = (d.state && typeof d.state === 'object') ? d.state : null; persistChatState(); }   // [RESTORE]
     else if (d.type === 'sc-login') { schPushed = false; window.schClose(); try { if (typeof lgGoLogin === 'function') lgGoLogin(); } catch (e) {} }   // ไม่มี session (Visitor) กด "เข้าสู่ระบบ" ในแชท
     else if (d.type === 'sc-reset') { frameMode = ''; reloadFrame(); if (isOpen()) schLoading(true); }                          // เซสชันเปลี่ยนกลางทาง → โหลดแชทใหม่
     else if (d.type === 'sc-unread') setBadge(parseInt(d.n, 10) || 0);                                                           // ยอดค้างอ่านรวมจากหน้าแชท
@@ -15507,7 +15524,24 @@ function chatRefreshOrderBadges() {
     setTimeout(function () { navFrame(f, SCH_CHAT_URL); }, 30);
   }
   // เปิดแชทเฉพาะสมาชิกที่ล็อกอิน (MP ไม่มีโหมด Visitor) · ล็อกอิน/ออก/เปลี่ยนคน แล้วเปิดใหม่ = โหลดแชทใหม่ตามบัญชี
-  window.schOpen = function () {
+  // [ROUTE-CHAT] แชทเปิด = entry ใหม่ใน history: URL #/p/chat + state (หน้าเดิมใต้แชท + ตำแหน่งในแชท) → รีเฟรชแล้วกลับมาเปิดแชทที่เดิม
+  function chatEntryState() {
+    var st = { sch: 1, ch: 1 };
+    try { if (typeof mpRouteState === 'function') { st = mpRouteState(); st.pd = ''; st.sch = 1; st.ch = 1; } } catch (e) {}
+    if (schState) st.cs = schState;
+    return st;
+  }
+  function chatUrl() { return location.pathname + location.search + '#/p/chat'; }
+  function persistChatState() {
+    try { var s = history.state; if (s && s.ch && schState) { var n = {}; for (var k in s) n[k] = s[k]; n.cs = schState; history.replaceState(n, '', location.href); } } catch (e) {}
+  }
+  function sendRestore() {
+    var f = $id('sch-frame');
+    if (!restoreToSend || !f || !f.contentWindow || !frameReady) return;
+    var r = restoreToSend; restoreToSend = null;
+    try { f.contentWindow.postMessage({ type: 'sc-restore', state: r }, TGT); } catch (e) {}
+  }
+  window.schOpen = function (restore, cs) {
     if (!hasSession()) {
       toast(window.tccT('mp_sch_0001'), 'warn');
       try { if (typeof lgGoLogin === 'function') lgGoLogin(); } catch (e) {}
@@ -15516,7 +15550,11 @@ function chatRefreshOrderBadges() {
     var ov = $id('sch-ov'), f = $id('sch-frame');
     if (!ov || !f) return;
     ov.classList.add('on');
-    if (!schPushed) { schPushed = true; try { history.pushState({ sch: 1 }, '', location.href); } catch (e) {} }   // 1 entry ต่อการเปิดแชท → ปุ่ม Back ของเครื่องปิดแชทได้
+    if (!schPushed) {   // 1 entry ต่อการเปิดแชท → ปุ่ม Back ของเครื่องปิดแชทได้
+      schPushed = true;
+      if (restore === true) { schState = cs || null; restoreToSend = cs || null; }   // รีเฟรช: entry แชทมีอยู่แล้ว ไม่ push ซ้ำ
+      else { try { history.pushState(chatEntryState(), '', chatUrl()); } catch (e) {} }
+    }
     setBadge(0);
     if (!f.getAttribute('data-sch') || frameMode !== modeNow()) {
       if (frameMode && frameMode !== modeNow()) { chat = null; chatUid = ''; }
@@ -15532,6 +15570,7 @@ function chatRefreshOrderBadges() {
       }
     } else postVisible(true);
     schLoading(!frameReady);   // spinner จนกว่า iframe พร้อม (โหลดล่วงหน้าแล้ว = ไม่แสดง)
+    sendRestore();   // iframe พร้อมอยู่แล้ว → ส่งทันที · ยังไม่พร้อม → ส่งตอน sc-ready
     ensureChat(true).catch(function () {});   // เตรียม chat token ไว้ให้ iframe
   };
   // ทางเข้า: go('chat') ใน go() ของแอป
@@ -15563,7 +15602,7 @@ function chatRefreshOrderBadges() {
     var f = $id('sch-frame');
     if (schScreen === 'chat' && f && f.contentWindow) {
       try { f.contentWindow.postMessage({ type: 'sc-back' }, TGT); } catch (e) {}
-      try { history.pushState({ sch: 1 }, '', location.href); } catch (e) {}   // คง entry ไว้
+      try { history.pushState(chatEntryState(), '', chatUrl()); } catch (e) {}   // คง entry ไว้ (พร้อม URL/state ของแชท)
       return true;
     }
     schPushed = false;   // entry ถูกใช้ไปแล้ว → ปิดแชท
