@@ -7589,7 +7589,7 @@ function shareRefLink() {
 }
 
 // ═══ [SHARE-PD] แชร์สินค้า — ลิงก์ผ่าน Worker (/p/<ประเทศ>/<id>) ให้ LINE/Telegram/Messenger/โซเชียลแสดงการ์ดรูป+ราคา+รายละเอียด · คนกดแล้วเปิดสินค้านั้นในแอป · แนบรหัส referral ของผู้แชร์ (?from=) ═══
-const MP_SHARE_BASE = 'https://line-chat-marketplace.tcc-team-developer.workers.dev';
+const MP_SHARE_BASE = 'https://tcc-marketplace-th.tradercafeclub.workers.dev';   // โดเมนหลักของลิงก์แชร์ (Worker หน้าแอป → ส่งต่อไป Worker การ์ดแชร์)
 function productShareUrl(pid) {
   const code = (typeof SESSION !== 'undefined' && SESSION && SESSION.referral_code) ? String(SESSION.referral_code) : '';
   let u = MP_SHARE_BASE + '/p/' + encodeURIComponent(mpcCur()) + '/' + encodeURIComponent(pid) + '?lang=' + encodeURIComponent((typeof window.tccGetLang === 'function' && window.tccGetLang()) || 'th');   // _L อยู่ใน scope ปิดของ i18n → ใช้ฟังก์ชันสาธารณะ
