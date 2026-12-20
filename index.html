@@ -6323,8 +6323,18 @@ function renderPD(){
     })()}</div>
     ${p.description?`<div class="pd-desc-box"><div class="pd-desc-lbl">${tccT('mp_js_0015')}</div><div class="pd-desc-text">${p.description.replace(/\n/g,'<br>')}</div></div>`:''}
     <div class="pd-plans" id="pd-plans">
-      ${[['A',tccT('mp_js_0016')],['B',tccT('mp_js_0017')],['C',tccT('mp_js_0018')]].map(([k,v])=>`
-        <div class="pd-plan-chip ${_pdSelPlan===k?'sel':''}" onclick="selPDPlan('${k}',this)">Plan ${k} <span style="color:var(--t3);font-size:10px;">(${v})</span></div>`).join('')}
+      ${(()=>{
+        /* [v40] แสดงยอด USDT ต่อรอบใต้ชิป Plan — สูตรเดียวกับ modal m-buy: ff_amount × pct_per_round */
+        const _cfg=FF_CONFIG_FE[p.po||45]||FF_CONFIG_FE[45];
+        const _ffRtC=p.ff_rate||_cfg.ff_rate;
+        const _ffAmtC=Number(p.ff_amount)||((Number(p.price)||0)*_ffRtC);
+        return [['A',tccT('mp_js_0016')],['B',tccT('mp_js_0017')],['C',tccT('mp_js_0018')]].map(([k,v])=>{
+          const _pl=_cfg.plans[k];
+          const _amtLine=(p.ff&&_pl&&_ffAmtC>0)?`<span style="display:block;color:#52c41a;font-size:10px;font-weight:600;margin-top:2px;">${(_ffAmtC*_pl.pct_per_round).toFixed(2)} USDT × ${_pl.rounds}</span>`:'';
+          return `
+        <div class="pd-plan-chip ${_pdSelPlan===k?'sel':''}" onclick="selPDPlan('${k}',this)">Plan ${k} <span style="color:var(--t3);font-size:10px;">(${v})</span>${_amtLine}</div>`;
+        }).join('');
+      })()}
     </div>
     <div class="pd-actions">
       <button class="btn-add-cart ${_pdInCart?'in-cart':''}" id="pd-cart-btn" onclick="pdAddToCart('${p.id}')">
