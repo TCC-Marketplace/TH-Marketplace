@@ -10358,7 +10358,7 @@ function logout(){
   SESSION=null;
   try{ _swrPurge(); }catch(e){}   // [v50] ล้างข้อมูลที่แคชไว้ใน localStorage
   try{
-    localStorage.removeItem('mp_sch_chat');   // [SCH] ล้าง chat token ที่แคชไว้
+    localStorage.removeItem('mp_sch_chat2');   // [SCH] ล้าง chat token ที่แคชไว้
     localStorage.removeItem(LG_SESSION_KEY);
     localStorage.removeItem('tcc_uid');
     localStorage.removeItem(LG_REMEMBER_KEY);
@@ -15318,6 +15318,7 @@ function chatRefreshOrderBadges() {
   // URL ที่โฮสต์ line-chat.html (เขียนแบบ relative ได้ถ้าอยู่โดเมน/โฟลเดอร์เดียวกับหน้านี้ — ถ้าโฮสต์คนละโดเมนให้ใส่ URL เต็ม https://…/line-chat.html)
   var SCH_CHAT_URL = 'line-chat.html';
   // URL ของ Worker line-chat-marketplace (ต้องตรงกับ DEFAULT_API ใน line-chat.html)
+  var SCH_DIRECT_CHAT = false;   // true = แลก chat token จาก Worker 'information' (ต้องให้ CHAT_SECRET ของ 2 Worker เหมือนกัน) · false = ใช้ทาง GAS_TCC_Main → /api/session (ไม่ต้องแชร์ secret)
   var SCH_API_URL  = 'https://line-chat-marketplace.tcc-team-developer.workers.dev';
   var SCH_POLL_MS  = 30000;   // poll จำนวนยังไม่อ่านทุก 30 วิ (เฉพาะตอนแท็บมองเห็นและ overlay ปิด)
 
@@ -15368,9 +15369,9 @@ function chatRefreshOrderBadges() {
   function cacheWrite(o) { try { if (o) sessionStorage.setItem('mp_sch_gas', JSON.stringify(o)); else sessionStorage.removeItem('mp_sch_gas'); } catch (e) {} }
   // [PERF] chat token ของ Worker แคชใน localStorage (ต่อ uid · จนใกล้หมดอายุ · ล้างตอน logout) → เปิดแอป/รีเฟรชครั้งถัดไปไม่ต้องรอ GAS issueSession + Worker /api/session (รวม ~3–10 วิ) ซ้ำอีก
   function chatCacheRead(uid) {
-    try { var o = JSON.parse(localStorage.getItem('mp_sch_chat') || 'null'); return (o && o.uid === uid && o.c && o.c.token && o.c.exp_ms - 60000 > Date.now()) ? o.c : null; } catch (e) { return null; }
+    try { var o = JSON.parse(localStorage.getItem('mp_sch_chat2') || 'null'); return (o && o.uid === uid && o.c && o.c.token && o.c.exp_ms - 60000 > Date.now()) ? o.c : null; } catch (e) { return null; }
   }
-  function chatCacheWrite(uid, c) { try { if (c) localStorage.setItem('mp_sch_chat', JSON.stringify({ uid: uid, c: c })); else localStorage.removeItem('mp_sch_chat'); } catch (e) {} }
+  function chatCacheWrite(uid, c) { try { if (c) localStorage.setItem('mp_sch_chat2', JSON.stringify({ uid: uid, c: c })); else localStorage.removeItem('mp_sch_chat2'); } catch (e) {} }
   function chatReady() {   // chat token ที่ใช้ได้ทันที (หน่วยความจำ หรือแคช) · ไม่มี = null
     var uid = uidNow(); if (!uid) return null;
     if (!(chat && chatUid === uid)) { var cc = chatCacheRead(uid); if (cc) { chat = cc; chatUid = uid; } }
@@ -15382,14 +15383,16 @@ function chatRefreshOrderBadges() {
     if (c && c.uid === uid && c.token && c.exp_ms - 60000 > Date.now()) { gasTok = c; return c.token; }
     if (gasP) return gasP;
     var ph = ''; try { ph = SESSION.passHash || ''; } catch (e) {}
-    if (!ph || typeof GAS_MAIN_URL === 'undefined') return '';
+    // [MEMBER-DB v2] member token จาก Worker 'information' → ส่งเป็น workerToken (GAS_TCC_Main ให้ Worker ตรวจ) · ไม่มี/หมดอายุ → ถอยไป passHash เดิม
+    var wt = ''; try { if (SESSION.member_token && Number(SESSION.member_token_exp || 0) - 60000 > Date.now()) wt = SESSION.member_token; } catch (e) {}
+    if ((!ph && !wt) || typeof GAS_MAIN_URL === 'undefined') return '';
     var remember = false; try { remember = localStorage.getItem('tcc_remember_me') === '1'; } catch (e) {}
     gasP = (async function () {
       var ctrl = new AbortController(), tm = setTimeout(function () { ctrl.abort(); }, 20000), t0 = Date.now();
       try {
         var r = await fetch(GAS_MAIN_URL, {
           method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctrl.signal,
-          body: JSON.stringify({ action: 'issueSession', data: { uid: uid, passHash: ph, remember: remember }, token: '' })
+          body: JSON.stringify({ action: 'issueSession', data: wt ? { uid: uid, workerToken: wt, remember: remember } : { uid: uid, passHash: ph, remember: remember }, token: '' })
         });
         var j = await r.json();
         if (!j || !j.ok || !j.data || !j.data.token) return '';
@@ -15418,7 +15421,7 @@ function chatRefreshOrderBadges() {
         // [MEMBER-DB v2] ทางหลัก: แลก member token (จาก Worker 'information') → chat token โดยตรง (ไม่ผ่าน GAS_TCC_Main/ฐานเก่า)
         //   ต้องให้ Secret CHAT_SECRET ของ Worker 'information' = CHAT_SECRET ของ Worker แชท line-chat-marketplace
         var mt = ''; try { if (SESSION && SESSION.member_token && Number(SESSION.member_token_exp || 0) - 60000 > Date.now()) mt = SESSION.member_token; } catch (e) {}
-        if (mt) {
+        if (mt && SCH_DIRECT_CHAT) {
           try {
             var r0 = await fetch(WORKER_URL + '/api/me/chat-token', { method: 'POST', headers: { 'Authorization': 'Bearer ' + mt, 'Content-Type': 'application/json' }, body: '{}' });
             var d0 = await r0.json().catch(function () { return {}; });
