@@ -10128,7 +10128,7 @@ async function apiPost(body){
 // ══════════════════════════════════════════════════════════════════
 
 // ── Worker URL (NocoDB proxy) ──
-const WORKER_URL = 'https://information.smpbonus9.workers.dev';
+const WORKER_URL = 'https://information.smpbonus9.workers.dev';   // [MEMBER-DB v2] ฐานข้อมูลสมาชิกใหม่ (Google Sheets ผ่าน Worker 'information') — ใช้ /api/member/* เท่านั้น
 
 // ── Member cache (in-memory + sessionStorage) ──
 let MEMBERS = [];
@@ -10685,23 +10685,16 @@ async function lgS1go(){
   if(!v){lgErr(err,tccT('mp_js_0267'));return;}
   inp.disabled=true;
   lgBarShow('loading',tccT('mp_js_0268'));
-  if(!MEMBERS||!MEMBERS.length){
-    try{await loadMembers();}catch(e){inp.disabled=false;lgBarShow('error',tccT('mp_js_0269'));return;}
-  }
-  let w=0;
-  while((!MEMBERS||!MEMBERS.length)&&w<30){await new Promise(r=>setTimeout(r,500));w++;}
-  if(!MEMBERS||!MEMBERS.length){inp.disabled=false;lgBarShow('error',tccT('mp_js_0270'));return;}
-  const found=MEMBERS.find(m=>memVal(m,'id').toLowerCase()===v.toLowerCase());
-  if(!found){inp.disabled=false;lgBarShow('error',`${tccTF('mp_js_0271',{p1:v})}`);return;}
-  LG.member=found;
-  lgBarShow('loading',tccT('mp_js_0272'));
+  let d;
   try{
-    const appRes=await ndbFetch('applications',{where:`(BNB_ID,eq,${v})`,limit:10});
-    const apps=appRes.list||appRes.data?.list||(Array.isArray(appRes)?appRes:[]);
-    LG.appRow=apps.find(r=>(r.DesiredPosition||'')==='เทรดเดอร์')||apps[0]||null;
-    LG.appId=LG.appRow?(LG.appRow.Id||LG.appRow.id||null):null;
-  }catch(e){LG.appRow=null;LG.appId=null;}
-  LG.isNewPassword=!(LG.appRow&&LG.appRow.PasswordHash);
+    const r=await fetch(`${WORKER_URL}/api/member/lookup?bnbId=${encodeURIComponent(v)}`);
+    d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||('API '+r.status));
+  }catch(e){inp.disabled=false;lgBarShow('error',(e&&e.message)||tccT('mp_js_0269'));return;}
+  if(!d.found){inp.disabled=false;lgBarShow('error',`${tccTF('mp_js_0271',{p1:v})}`);return;}
+  // Worker ส่งชื่อแบบ mask มาแล้ว — เก็บเฉพาะข้อมูลที่ใช้แสดงในขั้นที่ 2
+  LG.bnbId=v; LG.ticket=''; LG.hasPassword=false;
+  LG.member={BNB_ID:v,Name:d.name||'',Team:d.team||'',Country:d.country||''};
   lgBarRemove();
   LG.step=2;lgRender();
 }
@@ -10731,21 +10724,26 @@ function lgS2(){
     <button class="lg-btn lg-btn-out" onclick="lgBack()">${tccT('mp_js_0277')}</button>
   </div>`;
 }
-function lgS2go(){
+async function lgS2go(){
   const inp=document.getElementById('lg-phone'),err=document.getElementById('lg-e2');
   if(!inp) return;
   const v=inp.value.trim().replace(/[^0-9]/g,'');
   if(!v||v.length<9){lgErr(err,tccT('mp_js_0278'));return;}
-  const stored=normPhone(memVal(LG.member,'phone'));
-  const entered=normPhone(v);
-  if(!stored){lgErr(err,tccT('mp_js_0279'));return;}
-  if(entered!==stored){lgErr(err,tccT('mp_js_0280'));return;}
+  lgBarShow('loading',tccT('mp_js_0272'));
+  try{
+    const r=await fetch(`${WORKER_URL}/api/member/verify-phone`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bnbId:LG.bnbId,phone:v})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ticket){lgBarRemove();lgErr(err,d.error||tccT('mp_js_0280'));return;}
+    LG.ticket=d.ticket; LG.hasPassword=!!d.hasPassword;
+    LG.member={BNB_ID:d.member.id,Name:d.member.name,Team:d.member.team,Country:d.member.country};
+  }catch(e){lgBarRemove();lgErr(err,(e&&e.message)||tccT('mp_js_0269'));return;}
+  lgBarRemove();
   LG.step=3;lgRender();
 }
 
 // ── Step 3: Password ──
 function lgS3(){
-  const hp=LG.appRow&&LG.appRow.PasswordHash?LG.appRow.PasswordHash:null;
+  const hp=LG.hasPassword?'1':null;
   return `${lgBar(3)}
   <div class="lg-card">
     <div class="lg-card-ttl">${hp?tccT('mp_js_0281'):tccT('mp_js_0282')}</div>
@@ -10776,7 +10774,7 @@ function lgS3(){
   </div>`;
 }
 async function lgS3go(){
-  // Rate limit check
+  // Rate limit (ฝั่งเบราว์เซอร์ — Worker ล็อก 15 นาทีเองอีกชั้นเมื่อผิด 8 ครั้ง)
   if(Date.now()<LG._lockUntil){
     const mins=Math.ceil((LG._lockUntil-Date.now())/60000);
     lgBarShow('error',`${tccTF('mp_js_0289',{p1:mins})}`);return;
@@ -10785,58 +10783,34 @@ async function lgS3go(){
   if(!inp) return;
   const pass=inp.value;
   if(pass.length<6){lgErr(err,tccT('mp_js_0290'));return;}
-  const hp=LG.appRow&&LG.appRow.PasswordHash?LG.appRow.PasswordHash:null;
-  const hash=await tcHash(pass);
   const remember=document.getElementById('lg-remember')?.checked||false;
-
-  if(hp){
-    // มีรหัสผ่านแล้ว — ตรวจสอบ
-    if(hash!==hp){
-      LG._attempts++;
-      if(LG._attempts>=5){
-        LG._lockUntil=Date.now()+15*60*1000;LG._attempts=0;
-        lgBarShow('error',tccT('mp_js_0291'));
-      } else {
-        lgBarShow('error',`${tccTF('mp_js_0292',{p1:(5-LG._attempts)})}`);
-      }
-      return;
-    }
-  } else {
-    // ตั้งรหัสผ่านใหม่
+  if(!LG.hasPassword){
     const inp2=document.getElementById('lg-pass2');
     if(inp2&&inp2.value!==pass){lgErr(err,tccT('mp_js_0293'));return;}
-    lgBarShow('loading',tccT('mp_js_0294'));
-    try{
-      if(!LG.appId){
-        const _now=new Date().toISOString();
-        const res=await fetch(`${WORKER_URL}/api/applications`,{
-          method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({
-            Title:'REG-'+memVal(LG.member,'id'),
-            BNB_ID:memVal(LG.member,'id'),MemberName:memVal(LG.member,'name'),
-            Phone:memVal(LG.member,'phone'),Team:memVal(LG.member,'team'),
-            DesiredPosition:'ลงทะเบียน',Status:'Pending',
-            PasswordHash:hash,SubmittedAt:_now,UpdatedAt:_now,
-          }),
-        });
-        if(!res.ok) throw new Error(tccTF('mp_js_0401',{p1:res.status}));
-        const created=await res.json();
-        LG.appRow=created;LG.appId=created.Id||created.id||null;
-        if(LG.appRow) LG.appRow.PasswordHash=hash;
-      } else {
-        const res=await fetch(`${WORKER_URL}/api/applications/${LG.appId}`,{
-          method:'PATCH',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({PasswordHash:hash}),
-        });
-        if(!res.ok) throw new Error(tccTF('mp_js_0401',{p1:res.status}));
-        LG.appRow.PasswordHash=hash;
-      }
-    }catch(e){lgBarShow('error','❌ '+e.message);return;}
   }
+  lgBarShow('loading',tccT('mp_js_0294'));
+  let lr;
+  try{
+    const r=await fetch(`${WORKER_URL}/api/member/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:LG.ticket,password:pass})});
+    lr=await r.json().catch(()=>({}));
+    if(!r.ok||!lr.token){
+      if(r.status===429){LG._lockUntil=Date.now()+15*60*1000;}
+      if(lr&&lr.code==='E_PHONE_EXPIRED'){LG.step=2;lgRender();}   // ticket หมดอายุ (10 นาที) → ยืนยันเบอร์ใหม่
+      lgBarShow('error',(lr&&lr.error)||tccTF('mp_js_0292',{p1:''}));return;
+    }
+    // สมาชิกยังไม่เคยตั้งรหัสผ่าน → บันทึกรหัสที่เพิ่งตั้ง (ทำได้ครั้งเดียว Worker กันเขียนทับ)
+    if(lr.pwPending){
+      const sp=await fetch(`${WORKER_URL}/api/me/set-password`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+lr.token},body:JSON.stringify({password:pass})});
+      if(!sp.ok){const e=await sp.json().catch(()=>({}));if(sp.status!==409){lgBarShow('error','❌ '+(e.error||('API '+sp.status)));return;}}
+    }
+  }catch(e){lgBarShow('error','❌ '+(e.message||e));return;}
+  LG.member=lr.member||LG.member;          // แถวสมาชิกเต็มจาก Worker (Name/Phone/Team/Address Wallet/Status …)
+  const hash=lr.token;                     // เก็บ member token แทน SHA-256 เดิม (Worker ใช้ PBKDF2 — ฝั่ง client คำนวณเทียบไม่ได้อีกแล้ว)
 
   // ── Login สำเร็จ ──
   LG._attempts=0;
   _lgSaveSession(LG.member,hash,remember);
+  try{ SESSION.member_token=lr.token; SESSION.member_token_exp=lr.exp||0; localStorage.setItem(LG_SESSION_KEY,JSON.stringify(SESSION)); }catch(_){}
   lgBarShow('success',tccTF('mp_js_0402',{p1:memVal(LG.member,'name')}));
 
   // ── Sync สมาชิกไป GAS Members sheet ────────────────────────────────
@@ -15440,13 +15414,27 @@ function chatRefreshOrderBadges() {
     chatP = (async function () {
       var t1 = Date.now();
       try {
-        var t = await gasToken();
-        if (!t) throw new Error('no-token');
-        var r = await fetch(SCH_API_URL + '/api/session', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t })
-        });
-        var d = await r.json().catch(function () { return {}; });
-        if (!r.ok || !d.token) throw new Error(d.error || ('HTTP ' + r.status));
+        var d = null, r = null;
+        // [MEMBER-DB v2] ทางหลัก: แลก member token (จาก Worker 'information') → chat token โดยตรง (ไม่ผ่าน GAS_TCC_Main/ฐานเก่า)
+        //   ต้องให้ Secret CHAT_SECRET ของ Worker 'information' = CHAT_SECRET ของ Worker แชท line-chat-marketplace
+        var mt = ''; try { if (SESSION && SESSION.member_token && Number(SESSION.member_token_exp || 0) - 60000 > Date.now()) mt = SESSION.member_token; } catch (e) {}
+        if (mt) {
+          try {
+            var r0 = await fetch(WORKER_URL + '/api/me/chat-token', { method: 'POST', headers: { 'Authorization': 'Bearer ' + mt, 'Content-Type': 'application/json' }, body: '{}' });
+            var d0 = await r0.json().catch(function () { return {}; });
+            if (r0.ok && d0.token) { d = d0; if (!d.support) d.support = { id: '__support__', name: 'ทีมซัพพอร์ต' }; }
+            else console.warn('[SCH] /api/me/chat-token', r0.status, d0.error || '');
+          } catch (e0) { console.warn('[SCH] chat-token error', e0 && e0.message); }
+        }
+        if (!d) {   // สำรอง: วิธีเดิม (GAS issueSession → /api/session) — ใช้ได้เฉพาะสมาชิกที่ยังอยู่ในฐานเดิม
+          var t = await gasToken();
+          if (!t) throw new Error('no-token');
+          r = await fetch(SCH_API_URL + '/api/session', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t })
+          });
+          d = await r.json().catch(function () { return {}; });
+          if (!r.ok || !d.token) throw new Error(d.error || ('HTTP ' + r.status));
+        }
         if (uidNow() !== uid) throw new Error('uid-changed');
         chat = d; chatUid = uid; blockUntil = 0; chatCacheWrite(uid, d);
         console.log('[SCH] chat token ready ' + (Date.now() - t1) + 'ms');
