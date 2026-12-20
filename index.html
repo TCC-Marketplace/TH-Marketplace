@@ -44,6 +44,15 @@ html[data-bootpg="hold"] #p-home{display:none}
   setTimeout(function(){document.documentElement.removeAttribute('data-bootpg');},8000);   // กันค้างกรณีผิดพลาด
 }catch(e){}})();
 </script>
+<!-- [SSO-EASY v1] รับ ticket จาก TCC Easy (#sso=...) — เก็บไว้ในตัวแปรแล้วถอดออกจาก URL ทันที (ก่อน script อื่นอ่าน hash) · ไม่มี #sso= = ไม่ทำอะไรเลย -->
+<script>
+(function(){try{
+  var m=/^#sso=([A-Za-z0-9_.\-]{20,1500})$/.exec(location.hash||'');
+  if(!m) return;
+  window.__TCC_SSO=m[1];
+  history.replaceState(history.state,'',location.pathname+location.search);
+}catch(e){}})();
+</script>
 <!-- [IMG] เปิดการเชื่อมต่อรูปล่วงหน้า -->
 <link rel="preconnect" href="https://wsrv.nl" crossorigin>
 <link rel="preconnect" href="https://i.ibb.co" crossorigin>
@@ -12597,6 +12606,30 @@ async function createDepWallet(net){
   }
 }
 
+// ══ [SSO-EASY v1] ล็อกอินอัตโนมัติจาก TCC Easy ══
+// ticket (60 วินาที · ใช้ครั้งเดียว) มาจาก #sso= → แลกที่ Worker ได้ member token + ข้อมูลสมาชิก แล้วสร้าง session แบบเดียวกับล็อกอินปกติ
+// ทำงานเฉพาะเมื่อมี #sso= — ทางเข้าอื่น (พิมพ์ URL / ลิงก์แชร์ / ?ref= / ล็อกอินปกติ) ไม่ผ่านโค้ดนี้ · ล้มเหลวทุกกรณี = เป็นผู้เยี่ยมชม/ใช้ session เดิม ตามปกติ
+async function mpSsoConsume(){
+  const t=window.__TCC_SSO; window.__TCC_SSO='';
+  if(!t) return false;
+  try{
+    let tu=''; try{ let p=t.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); while(p.length%4) p+='='; tu=String((JSON.parse(atob(p))||{}).sub||''); }catch(e){}
+    const cur=_lgLoadSession();
+    const sameUid=!!(cur && tu && String(cur.uid).toLowerCase()===tu.toLowerCase());
+    if(sameUid && cur.member_token && Number(cur.member_token_exp||0)-60000>Date.now()) return true;   // session เดิมของบัญชีเดียวกันยังสด → ไม่ต้องแลก
+    const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),8000);
+    let r; try{ r=await fetch(WORKER_URL+'/api/member/sso-exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:t}),signal:ctrl.signal}); } finally{ clearTimeout(tm); }
+    const lr=await r.json().catch(()=>({}));
+    if(!r.ok||!lr||!lr.token||!lr.member){ console.warn('[sso] แลก ticket ไม่สำเร็จ:', r.status, lr&&lr.error); return false; }
+    if(cur && !sameUid){ try{ _swrPurge(); localStorage.removeItem('mp_sch_chat2'); }catch(e){} }   // สลับบัญชี → ล้างแคชของบัญชีเดิม
+    LG.member=lr.member;
+    _lgSaveSession(LG.member, lr.token, !!lr.remember);
+    try{ SESSION.member_token=lr.token; SESSION.member_token_exp=lr.exp||0; localStorage.setItem(LG_SESSION_KEY,JSON.stringify(SESSION)); }catch(_){}
+    console.log('[sso] ล็อกอินอัตโนมัติจาก TCC Easy สำเร็จ uid=', SESSION && SESSION.uid);
+    return true;
+  }catch(e){ console.warn('[sso] exception:', e && e.message); return false; }
+}
+
 // [v14 FIX] loadSession เป็น async — ต้อง await ก่อน initHome()
 // เพื่อให้ SESSION._synced_this_session = true ก่อนที่ UI จะ render ครบ
 // และป้องกัน confirmBuy เรียก syncMember ซ้ำขณะ loadSession ยังไม่เสร็จ
@@ -12610,6 +12643,7 @@ async function createDepWallet(net){
   // [v57 PERF] ส่วน sync ของ loadSession (อ่าน SESSION จาก localStorage + updateAuthUI) ทำงานทันทีที่เรียก
   //            ส่วนเครือข่าย (getMemberData/syncMember) รอเบื้องหลัง — ไม่บล็อกหน้าแรก/การเตรียมแชทอีก (เดิมค้างรอ GAS สูงสุด 15 วิ)
   //            ยังคง await เพื่อให้ลำดับ _synced_this_session เหมือน v14 แล้ววาดยอดจริงซ้ำอีกรอบ
+  if(window.__TCC_SSO){ try{ await mpSsoConsume(); }catch(e){} }   // [SSO-EASY v1] มี ticket จาก Easy → แลกเป็น session ก่อนอ่านเซสชัน (ไม่มี ticket = ข้าม ไม่หน่วงอะไร)
   const _sessP = loadSession();
   window._sessionReady = _sessP;
   if(SESSION && typeof schRefresh==='function') schRefresh();   // [PERF] เตรียม token/แชทซัพพอร์ตตั้งแต่ต้น
